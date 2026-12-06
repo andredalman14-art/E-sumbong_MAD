@@ -1,4 +1,4 @@
-# BaryoLink – Resident Authentication Screens (Flutter UI prototype)
+# E-sumbong– Resident Authentication Screens (Flutter UI prototype)
 
 Login, Create Account and Forgot Password screens. Simulated only: no backend,
 no SMS/OTP, no stored passwords.
