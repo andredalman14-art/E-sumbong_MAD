@@ -152,7 +152,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     for (final field in _ComplaintField.values)
       field: TextEditingController(text: field.initialValue),
   };
-  final _otherComplaint = TextEditingController();
+  // Both steps edit the same description; submission never joins two versions.
+  TextEditingController get _otherComplaint =>
+      _fields[_ComplaintField.description]!;
   final _questionControllers = <String, TextEditingController>{};
   final _speech = stt.SpeechToText();
   final List<_Evidence> evidence = [];
@@ -178,7 +180,6 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     for (final controller in _fields.values) {
       controller.dispose();
     }
-    _otherComplaint.dispose();
     for (final controller in _questionControllers.values) {
       controller.dispose();
     }
@@ -236,7 +237,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
           context,
           _ComplaintDraft(
             category: _categoryLabel,
-            description: _value(_ComplaintField.description),
+            description: _complaintDescription,
             residentName: _value(_ComplaintField.fullName),
             contactNumber: _value(_ComplaintField.contact),
             address: _value(_ComplaintField.address),
@@ -315,7 +316,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         );
       }
       final savedOther = data['otherComplaint'];
-      if (savedOther is String) _otherComplaint.text = savedOther;
+      if (savedOther is String && _otherComplaint.text.trim().isEmpty) {
+        _otherComplaint.text = savedOther;
+      }
       final savedAnswers = data['answers'] as Map<String, dynamic>? ?? {};
       for (final question
           in _questionsByCategory.values.expand((items) => items)) {
@@ -358,7 +361,6 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     final file = await _draftFile();
     await file.writeAsString(jsonEncode({
       'category': category?.name,
-      'otherComplaint': _otherComplaint.text.trim(),
       'fields': {
         for (final field in _ComplaintField.values) field.name: _value(field),
       },
@@ -635,12 +637,23 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         ),
       );
 
-  String _reviewValue(_ComplaintField field) =>
-      _value(field).isEmpty ? 'Not specified' : _value(field);
+  String _reviewValue(_ComplaintField field) {
+    final value = field == _ComplaintField.description
+        ? _complaintDescription
+        : _value(field);
+    return value.isEmpty ? 'Not specified' : value;
+  }
+
+  String get _complaintDescription => _value(_ComplaintField.description);
 
   String get _categoryLabel => category == _Category.other
-      ? 'Other: ${_otherComplaint.text.trim()}'
+      ? ComplaintCategoryClassifier.classify(_complaintDescription)
       : category!.title;
+
+  _Category _suggestCategory(String description) {
+    final title = ComplaintCategoryClassifier.classify(description);
+    return _Category.values.firstWhere((value) => value.title == title);
+  }
 
   List<_CategoryQuestion> get _categoryQuestions =>
       category == null ? const [] : _questionsByCategory[category] ?? const [];
@@ -667,23 +680,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     );
     if (!mounted || result == null || result.description.trim().isEmpty) return;
     final text = result.description.trim();
-    final lower = text.toLowerCase();
-    final suggested = result.category ??
-        (lower.contains('garbage') ||
-                lower.contains('waste') ||
-                lower.contains('drain')
-            ? _Category.garbage
-            : lower.contains('property') ||
-                    lower.contains('boundary') ||
-                    lower.contains('neighbor')
-                ? _Category.property
-                : lower.contains('streetlight') ||
-                        lower.contains('hazard') ||
-                        lower.contains('danger')
-                    ? _Category.safety
-                    : lower.contains('noise') || lower.contains('music')
-                        ? _Category.noise
-                        : _Category.other);
+    final suggested = result.category ?? _suggestCategory(text);
     setState(() {
       category = suggested;
       _fields[_ComplaintField.description]!.text = text;
@@ -701,7 +698,6 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         _fields[_ComplaintField.date]!.text =
             MaterialLocalizations.of(context).formatMediumDate(result.date!);
       }
-      if (suggested == _Category.other) _otherComplaint.text = text;
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content:
@@ -834,7 +830,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       );
 
   Widget _reviewStep() {
-    final categoryData = category!;
+    final categoryData =
+        _Category.values.firstWhere((value) => value.title == _categoryLabel);
     final description = _reviewValue(_ComplaintField.description);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1524,29 +1521,10 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     });
   }
 
-  _Category? _category() {
-    final text = (_answers['description'] ?? '').toLowerCase();
-    if (text.contains('garbage') ||
-        text.contains('waste') ||
-        text.contains('drain')) {
-      return _Category.garbage;
-    }
-    if (text.contains('property') ||
-        text.contains('boundary') ||
-        text.contains('neighbor')) {
-      return _Category.property;
-    }
-    if (text.contains('streetlight') ||
-        text.contains('hazard') ||
-        text.contains('danger')) {
-      return _Category.safety;
-    }
-    if (text.contains('noise') ||
-        text.contains('music') ||
-        text.contains('loud')) {
-      return _Category.noise;
-    }
-    return null;
+  _Category _category() {
+    final title =
+        ComplaintCategoryClassifier.classify(_answers['description'] ?? '');
+    return _Category.values.firstWhere((value) => value.title == title);
   }
 
   String? _extractTime(String value) {
@@ -1681,7 +1659,7 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Complaint: ${_category()?.title ?? 'Other'}\n'
+                      'Complaint: ${_category().title}\n'
                       'Location: ${_answers['location']}\n'
                       'People involved: ${_answers['people']}',
                     ),

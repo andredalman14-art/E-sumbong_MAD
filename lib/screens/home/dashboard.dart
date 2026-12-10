@@ -16,6 +16,7 @@ import '../../core/constants/app_strings.dart';
 import '../../core/routes/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/complaint_service.dart';
+import '../../services/complaint_category.dart';
 import '../../services/app_language.dart';
 import '../../services/translation_service.dart';
 
@@ -111,7 +112,8 @@ class _Ticket {
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key});
+  const Dashboard({super.key, this.complaintService});
+  final ComplaintService? complaintService;
   @override
   State<Dashboard> createState() => _DashboardState();
 }
@@ -131,7 +133,8 @@ class _DashboardState extends State<Dashboard> {
   bool unread = true;
   bool tracking = false;
   bool loadingComplaints = true;
-  final ComplaintService _complaintService = ComplaintService();
+  late final ComplaintService _complaintService =
+      widget.complaintService ?? ComplaintService();
 
   @override
   void initState() {
@@ -547,7 +550,8 @@ class _DashboardState extends State<Dashboard> {
                         _label(
                             'Hello, ${MockAuthService.currentAccount.firstName.isEmpty ? 'User' : MockAuthService.currentAccount.firstName}!',
                             23,
-                            color: Colors.white, bold: true),
+                            color: Colors.white,
+                            bold: true),
                         const SizedBox(height: 5),
                         _label(_tr('howHelp'), 11,
                             color: const Color(0xFFEDE9FE)),
@@ -673,7 +677,11 @@ class _DashboardState extends State<Dashboard> {
               Expanded(child: _label(t.id, 10, color: _green, bold: true)),
               _badge(t.status)
             ]),
-            _label(t.category, 14, bold: true),
+            _label(
+                ComplaintCategoryClassifier.resolve(t.category,
+                    description: t.description),
+                14,
+                bold: true),
             const SizedBox(height: 11),
             Row(children: [
               _icon('a8f9d', 12, _muted),
