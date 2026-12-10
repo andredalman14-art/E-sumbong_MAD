@@ -108,10 +108,6 @@ class _ComplaintDetailsState extends State<_ComplaintDetails> {
             _section(_tr('statusProgress'), _progress()),
             const SizedBox(height: 10),
             _section(_tr('complaintInformation'), _information()),
-            if (ticket.evidence.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _section(_tr('supportingEvidence'), _evidence()),
-            ],
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -246,38 +242,18 @@ class _ComplaintDetailsState extends State<_ComplaintDetails> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (ticket.location != null)
-              _infoValue(
-                  _tr('incidentLocation'),
+              _infoValue(_tr('incidentLocation'),
                   '${_value(ticket.location!.address)} (${ticket.location!.latitude.toStringAsFixed(5)}, ${ticket.location!.longitude.toStringAsFixed(5)})'),
             _infoValue(_tr('description'), _value(description)),
+            if (ticket.evidence.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: _EvidencePreviews(items: ticket.evidence),
+              ),
             for (final answer in ticket.answers.entries)
               _infoValue(_value(answer.key), _value(answer.value)),
           ],
         ),
-      );
-
-  Widget _evidence() => Column(
-        children: [
-          for (final item in ticket.evidence)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                  item.type == _EvidenceType.video
-                      ? Icons.videocam_outlined
-                      : item.type == _EvidenceType.audio
-                          ? Icons.mic_none
-                          : Icons.image_outlined,
-                  color: _green),
-              title: Text(item.caption.isEmpty
-                  ? _tr('evidenceAttached')
-                  : _value(item.caption)),
-              subtitle: Text(item.type == _EvidenceType.video
-                  ? _tr('videoEvidence')
-                  : item.type == _EvidenceType.audio
-                      ? _tr('voiceEvidence')
-                      : _tr('photoEvidence')),
-            ),
-        ],
       );
 
   Widget _infoValue(String label, String value) => Padding(

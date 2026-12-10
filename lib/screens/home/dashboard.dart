@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mime/mime.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/routes/app_routes.dart';
@@ -22,6 +24,7 @@ part 'submit_complaint.dart';
 part 'complaint_reports.dart';
 part 'report_preview.dart';
 part 'complaint_details.dart';
+part 'complaint_evidence.dart';
 part 'notifications.dart';
 part 'verify_account.dart';
 part 'verify_status.dart';
@@ -541,7 +544,9 @@ class _DashboardState extends State<Dashboard> {
                                       ]))),
                         ]),
                         const SizedBox(height: 36),
-                        _label(_tr('helloUser'), 23,
+                        _label(
+                            'Hello, ${MockAuthService.currentAccount.firstName.isEmpty ? 'User' : MockAuthService.currentAccount.firstName}!',
+                            23,
                             color: Colors.white, bold: true),
                         const SizedBox(height: 5),
                         _label(_tr('howHelp'), 11,

@@ -8,6 +8,14 @@ class _Evidence {
   final String path;
   final _EvidenceType type;
   final String caption;
+
+  String get label => caption.isNotEmpty
+      ? caption
+      : switch (type) {
+          _EvidenceType.image => _tr('photoEvidence'),
+          _EvidenceType.video => _tr('videoEvidence'),
+          _EvidenceType.audio => _tr('voiceEvidence'),
+        };
 }
 
 class _ComplaintDraft {
@@ -150,6 +158,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   final List<_Evidence> evidence = [];
   _IncidentLocation? incidentLocation;
   bool _listeningToDescription = false;
+  bool _pickingEvidence = false;
   DateTime? _incidentDate;
   TimeOfDay? _incidentTime;
   _Category? category;
@@ -189,6 +198,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   }
 
   void advance() {
+    if (_pickingEvidence) return;
     if (category == null) {
       setState(() => error = 'Select a category to continue.');
       return;
@@ -267,15 +277,18 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   }
 
   Future<void> _pickTime() async {
-    final time = await showDialog<TimeOfDay>(
+    final time = await showTimePicker(
       context: context,
-      builder: (_) => _ComplaintTimePicker(
-        initialTime: _incidentTime ?? TimeOfDay.now(),
+      initialTime: _incidentTime ?? TimeOfDay.now(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
       ),
     );
     if (!mounted || time == null) return;
     _incidentTime = time;
-    _fields[_ComplaintField.time]!.text = time.format(context);
+    _fields[_ComplaintField.time]!.text = MaterialLocalizations.of(context)
+        .formatTimeOfDay(time, alwaysUse24HourFormat: false);
   }
 
   Future<File> _draftFile() async {
@@ -375,17 +388,50 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     if (await file.exists()) await file.delete();
   }
 
-  Future<void> _addEvidence(_EvidenceType type, ImageSource source) async {
+  Future<void> _addEvidence([_EvidenceType? cameraType]) async {
+    if (_pickingEvidence) return;
+    setState(() => _pickingEvidence = true);
+    FocusScope.of(context).unfocus();
     final picker = ImagePicker();
-    final XFile? file = type == _EvidenceType.video
-        ? await picker.pickVideo(source: source)
-        : await picker.pickImage(
-            source: source, imageQuality: 85, maxWidth: 1600);
-    if (!mounted || file == null) return;
-    final caption = await _captionDialog();
-    if (!mounted || caption == null) return;
-    setState(() => evidence
-        .add(_Evidence(path: file.path, type: type, caption: caption.trim())));
+    try {
+      final file = await (switch (cameraType) {
+        _EvidenceType.image => picker.pickImage(
+            source: ImageSource.camera, imageQuality: 85, maxWidth: 1600),
+        _EvidenceType.video => picker.pickVideo(source: ImageSource.camera),
+        _ => picker.pickMedia(),
+      });
+      if (file == null || !mounted) return;
+
+      final mimeType = file.mimeType ?? lookupMimeType(file.path);
+      final type = cameraType ??
+          switch (mimeType?.split('/').first) {
+            'video' => _EvidenceType.video,
+            'image' => _EvidenceType.image,
+            _ => throw const FormatException('Choose a photo or video file.'),
+          };
+
+      // Save a private copy because picker files are temporary.
+      final documents = await getApplicationDocumentsDirectory();
+      final storage = await Directory('${documents.path}/complaint_evidence')
+          .create(recursive: true);
+      final attachment = await storage.createTemp('attachment_');
+      final name = Uri.file(file.path).pathSegments.last;
+      final saved = await File(file.path).copy('${attachment.path}/$name');
+      if (!mounted) return;
+      setState(() {
+        evidence.add(_Evidence(path: saved.path, type: type));
+        error = null;
+      });
+    } catch (exception) {
+      if (!mounted) return;
+      final message = exception is FormatException
+          ? exception.message
+          : 'Could not attach the file. Try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _pickingEvidence = false);
+    }
   }
 
   Future<void> _toggleDescriptionSpeech() async {
@@ -420,33 +466,6 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     );
   }
 
-  Future<String?> _captionDialog() async {
-    final controller = TextEditingController();
-    final caption = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add evidence caption'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 2,
-          decoration:
-              const InputDecoration(hintText: 'What does this evidence show?'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Skip')),
-          FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, controller.text),
-              child: const Text('Add')),
-        ],
-      ),
-    );
-    controller.dispose();
-    return caption;
-  }
-
   Widget _evidenceSection() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -460,48 +479,24 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
             runSpacing: 8,
             children: [
               OutlinedButton.icon(
-                  onPressed: () =>
-                      _addEvidence(_EvidenceType.image, ImageSource.camera),
+                  onPressed: _pickingEvidence
+                      ? null
+                      : () => _addEvidence(_EvidenceType.image),
                   icon: const Icon(Icons.camera_alt_outlined, size: 17),
                   label: const Text('Photo')),
               OutlinedButton.icon(
-                  onPressed: () =>
-                      _addEvidence(_EvidenceType.image, ImageSource.gallery),
+                  onPressed: _pickingEvidence ? null : () => _addEvidence(),
                   icon: const Icon(Icons.photo_library_outlined, size: 17),
                   label: const Text('Gallery')),
               OutlinedButton.icon(
-                  onPressed: () =>
-                      _addEvidence(_EvidenceType.video, ImageSource.camera),
+                  onPressed: _pickingEvidence
+                      ? null
+                      : () => _addEvidence(_EvidenceType.video),
                   icon: const Icon(Icons.videocam_outlined, size: 17),
                   label: const Text('Video')),
             ],
           ),
-          if (evidence.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            for (var i = 0; i < evidence.length; i++)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                    evidence[i].type == _EvidenceType.video
-                        ? Icons.videocam_outlined
-                        : evidence[i].type == _EvidenceType.audio
-                            ? Icons.mic_none
-                            : Icons.image_outlined,
-                    color: _green),
-                title: Text(evidence[i].caption.isEmpty
-                    ? 'Evidence ${i + 1}'
-                    : evidence[i].caption),
-                subtitle: Text(evidence[i].type == _EvidenceType.video
-                    ? 'Video attached'
-                    : evidence[i].type == _EvidenceType.audio
-                        ? 'Voice recording attached'
-                        : 'Photo attached'),
-                trailing: IconButton(
-                    tooltip: 'Remove evidence',
-                    onPressed: () => setState(() => evidence.removeAt(i)),
-                    icon: const Icon(Icons.close)),
-              ),
-          ],
+          if (_pickingEvidence) const LinearProgressIndicator(),
         ],
       );
 
@@ -525,54 +520,83 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         const SizedBox(height: 6),
         Semantics(
           label: field.label,
-          child: TextFormField(
-            controller: _fields[field],
-            readOnly: onTap != null,
-            onTap: onTap,
-            keyboardType: switch (field) {
-              _ComplaintField.contact => TextInputType.phone,
-              _ComplaintField.description => TextInputType.multiline,
-              _ => TextInputType.text,
-            },
-            textInputAction:
-                multiline ? TextInputAction.newline : TextInputAction.next,
-            maxLines: multiline ? 5 : 1,
-            style: const TextStyle(
-                color: textColor, fontSize: 13, height: 18 / 13),
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: (value) =>
-                optional || (value?.trim().isNotEmpty ?? false)
-                    ? null
-                    : 'Required',
-            decoration: InputDecoration(
-              hintText: field.hint,
-              hintStyle: const TextStyle(color: Color(0xFF9AA2AC)),
-              filled: true,
-              fillColor: Colors.white,
-              isDense: true,
-              contentPadding: multiline
-                  ? const EdgeInsets.fromLTRB(13, 12, 13, 13)
-                  : const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
-              border: border,
-              enabledBorder: border,
-              focusedBorder:
-                  border.copyWith(borderSide: const BorderSide(color: _green)),
-              errorBorder: border.copyWith(
-                borderSide:
-                    BorderSide(color: Theme.of(context).colorScheme.error),
-              ),
-              suffixIcon: field == _ComplaintField.description
-                  ? IconButton(
-                      tooltip: _listeningToDescription
-                          ? 'Stop voice input'
-                          : 'Use voice input',
-                      onPressed: _toggleDescriptionSpeech,
-                      icon: Icon(
-                        _listeningToDescription ? Icons.stop : Icons.mic_none,
-                        color: _listeningToDescription ? Colors.red : _green,
-                      ),
-                    )
-                  : null,
+          child: Container(
+            decoration: multiline
+                ? BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E9EC)),
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _fields[field],
+                  readOnly: onTap != null,
+                  onTap: onTap,
+                  keyboardType: switch (field) {
+                    _ComplaintField.contact => TextInputType.phone,
+                    _ComplaintField.description => TextInputType.multiline,
+                    _ => TextInputType.text,
+                  },
+                  textInputAction: multiline
+                      ? TextInputAction.newline
+                      : TextInputAction.next,
+                  maxLines: multiline ? 5 : 1,
+                  style: const TextStyle(
+                      color: textColor, fontSize: 13, height: 18 / 13),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) =>
+                      optional || (value?.trim().isNotEmpty ?? false)
+                          ? null
+                          : 'Required',
+                  decoration: InputDecoration(
+                    hintText: field.hint,
+                    hintStyle: const TextStyle(color: Color(0xFF9AA2AC)),
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                    contentPadding: multiline
+                        ? const EdgeInsets.fromLTRB(13, 12, 13, 13)
+                        : const EdgeInsets.symmetric(
+                            horizontal: 13, vertical: 14),
+                    border: multiline ? InputBorder.none : border,
+                    enabledBorder: multiline ? InputBorder.none : border,
+                    focusedBorder: multiline
+                        ? InputBorder.none
+                        : border.copyWith(
+                            borderSide: const BorderSide(color: _green)),
+                    errorBorder: border.copyWith(
+                      borderSide: BorderSide(
+                          color: Theme.of(context).colorScheme.error),
+                    ),
+                    suffixIcon: field == _ComplaintField.description
+                        ? IconButton(
+                            tooltip: _listeningToDescription
+                                ? 'Stop voice input'
+                                : 'Use voice input',
+                            onPressed: _toggleDescriptionSpeech,
+                            icon: Icon(
+                              _listeningToDescription
+                                  ? Icons.stop
+                                  : Icons.mic_none,
+                              color:
+                                  _listeningToDescription ? Colors.red : _green,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                if (multiline && evidence.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 0, 13, 12),
+                    child: _EvidencePreviews(
+                      items: evidence,
+                      onRemove: (item) => setState(() => evidence.remove(item)),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -889,45 +913,13 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                     Text(description,
                         style: const TextStyle(
                             color: _ink, fontSize: 12.5, height: 1.4)),
+                    if (evidence.isNotEmpty) _EvidencePreviews(items: evidence),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        if (evidence.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          _reviewCard(
-            title: 'Supporting Evidence',
-            onEdit: () => setState(() => step = 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in evidence)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        Icon(
-                            item.type == _EvidenceType.video
-                                ? Icons.videocam_outlined
-                                : item.type == _EvidenceType.audio
-                                    ? Icons.mic_none
-                                    : Icons.image_outlined,
-                            color: _green,
-                            size: 19),
-                        const SizedBox(width: 9),
-                        Expanded(
-                            child: Text(item.caption.isEmpty
-                                ? 'Evidence attached'
-                                : item.caption)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
         if (_categoryQuestions.isNotEmpty) ...[
           const SizedBox(height: 14),
           _reviewCard(
@@ -1214,7 +1206,15 @@ class _ComplaintSubmitted extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
-                _label('Complaint Submitted', 24, bold: true),
+                const Text(
+                  'Complaint Submitted',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Your concern has been recorded and will be reviewed by Barangay Officials.',
@@ -1927,152 +1927,4 @@ class _MapGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _ComplaintTimePicker extends StatefulWidget {
-  const _ComplaintTimePicker({required this.initialTime});
-
-  final TimeOfDay initialTime;
-
-  @override
-  State<_ComplaintTimePicker> createState() => _ComplaintTimePickerState();
-}
-
-class _ComplaintTimePickerState extends State<_ComplaintTimePicker> {
-  late final TextEditingController _hourController;
-  late final TextEditingController _minuteController;
-  late bool _isPm;
-
-  @override
-  void initState() {
-    super.initState();
-    final hour = widget.initialTime.hourOfPeriod == 0
-        ? 12
-        : widget.initialTime.hourOfPeriod;
-    _hourController =
-        TextEditingController(text: hour.toString().padLeft(2, '0'));
-    _minuteController = TextEditingController(
-        text: widget.initialTime.minute.toString().padLeft(2, '0'));
-    _isPm = widget.initialTime.period == DayPeriod.pm;
-  }
-
-  @override
-  void dispose() {
-    _hourController.dispose();
-    _minuteController.dispose();
-    super.dispose();
-  }
-
-  int _parse(TextEditingController controller, int fallback, int max) {
-    final value = int.tryParse(controller.text);
-    return value == null ? fallback : value.clamp(0, max);
-  }
-
-  void _selectHour(int hour) {
-    _hourController.text = hour.toString().padLeft(2, '0');
-    _hourController.selection = TextSelection.collapsed(
-      offset: _hourController.text.length,
-    );
-    setState(() {});
-  }
-
-  void _submit() {
-    final hour = _parse(_hourController, 12, 12);
-    final minute = _parse(_minuteController, 0, 59);
-    final normalizedHour = hour == 12 ? 0 : hour;
-    Navigator.pop(
-      context,
-      TimeOfDay(
-        hour: normalizedHour + (_isPm ? 12 : 0),
-        minute: minute,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Select time'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: _timeField(_hourController, 'HH', 12)),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(':', style: TextStyle(fontSize: 34)),
-                  ),
-                  Expanded(child: _timeField(_minuteController, 'MM', 59)),
-                ],
-              ),
-              const SizedBox(height: 18),
-              ToggleButtons(
-                isSelected: [!_isPm, _isPm],
-                onPressed: (index) => setState(() => _isPm = index == 1),
-                borderRadius: BorderRadius.circular(10),
-                selectedColor: Colors.white,
-                fillColor: _green,
-                children: const [
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 22),
-                    child: Text('AM'),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 22),
-                    child: Text('PM'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Hour',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var hour = 0; hour <= 12; hour++)
-                    ChoiceChip(
-                      label: Text(hour.toString().padLeft(2, '0')),
-                      selected: _parse(_hourController, 12, 12) == hour,
-                      onSelected: (_) => _selectHour(hour),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(onPressed: _submit, child: const Text('OK')),
-        ],
-      );
-
-  Widget _timeField(TextEditingController controller, String label, int max) =>
-      TextField(
-        controller: controller,
-        textAlign: TextAlign.center,
-        keyboardType: TextInputType.number,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(2),
-        ],
-        style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w500),
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: _green.withValues(alpha: .12),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        onChanged: (_) => setState(() {}),
-      );
 }

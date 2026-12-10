@@ -1,8 +1,84 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:baryolink_auth/screens/home/dashboard.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('incident clock uses AM and PM and saves exact minutes',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('complaint_time_');
+    addTearDown(directory.deleteSync);
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        pathProvider, (_) async => directory.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+      home: const Dashboard(),
+    ));
+
+    await tester.tap(find.text('Complaints'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Create a new complaint'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Noise'));
+    await tester.scrollUntilVisible(find.text('Continue'), 100);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    final input = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Time of Incident',
+      ),
+      matching: find.byType(TextFormField),
+    );
+    await tester.ensureVisible(input);
+    await tester.tap(input);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(TimePickerDialog);
+    expect(dialog, findsOneWidget);
+    expect(find.text('AM'), findsOneWidget);
+    await tester.tap(find.text('PM'));
+    await tester.pumpAndSettle();
+    final dial = find.descendant(
+      of: dialog,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is GestureDetector &&
+            widget.onPanStart != null &&
+            widget.child is CustomPaint,
+      ),
+    );
+    final center = tester.getCenter(dial);
+    final radius = tester.getSize(dial).width * .38;
+    await tester.tapAt(center - Offset(0, radius)); // 12 o'clock
+    await tester.pumpAndSettle();
+    const minute = 17;
+    const angle = minute * math.pi / 30;
+    final start = center - Offset(0, radius);
+    final minutePosition =
+        center + Offset(radius * math.sin(angle), -radius * math.cos(angle));
+    await tester.dragFrom(start, minutePosition - start);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextFormField>(input).controller!.text, '12:17 PM');
+  });
+
   testWidgets('complaint form preserves category and details through review',
       (tester) async {
     tester.view.devicePixelRatio = 1;

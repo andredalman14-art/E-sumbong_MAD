@@ -251,7 +251,7 @@ class _Profile extends StatelessWidget {
           icon: const Icon(Icons.logout, size: 19, color: Color(0xFFDC2626)),
           label: Text(_tr('logout'),
               style: const TextStyle(
-                  color: const Color(0xFFDC2626), fontWeight: FontWeight.w700)),
+                  color: Color(0xFFDC2626), fontWeight: FontWeight.w700)),
           style: OutlinedButton.styleFrom(
               backgroundColor: Colors.white,
               side: const BorderSide(color: Color(0xFFFECACA)),
@@ -335,7 +335,7 @@ class _EditProfileState extends State<_EditProfile> {
     super.dispose();
   }
 
-  void save() {
+  Future<void> save() async {
     if ([firstName, lastName, mobileNumber, address, purok]
         .any((field) => field.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -351,6 +351,8 @@ class _EditProfileState extends State<_EditProfile> {
       isVerified: widget.account.isVerified,
       profileImagePath: profileImagePath,
     );
+    await MockAuthService.persistCurrentAccount();
+    if (!mounted) return;
     widget.onSaved();
     Navigator.pop(context);
   }
