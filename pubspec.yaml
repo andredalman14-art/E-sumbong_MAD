@@ -9,10 +9,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  cloud_firestore: ^6.1.0
+  firebase_core: ^4.2.1
   flutter_svg: ^2.5.1
   google_fonts: ^6.2.1
+  http: ^1.6.0
   image_picker: ^1.1.2
   path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  speech_to_text: ^7.3.0
   share_plus: ^10.1.4
 
 dev_dependencies:

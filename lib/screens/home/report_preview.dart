@@ -61,7 +61,7 @@ class _ReportPreview extends StatelessWidget {
         [
           ticket.id,
           _category(ticket.category),
-          ticket.status.label,
+          _statusLabel(ticket.status),
           ticket.description.isEmpty
               ? 'No description provided'
               : ticket.description,
@@ -312,7 +312,7 @@ class _ReportPreview extends StatelessWidget {
                   decoration: BoxDecoration(
                       color: _statusFill(ticket.status),
                       borderRadius: BorderRadius.circular(999)),
-                  child: Text(ticket.status.label,
+                  child: Text(_statusLabel(ticket.status),
                       style: TextStyle(
                           color: _statusColor(ticket.status),
                           fontSize: 7,

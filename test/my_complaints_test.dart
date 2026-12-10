@@ -8,7 +8,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: Dashboard()));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(splashFactory: NoSplash.splashFactory),
+      home: const Dashboard(),
+    ));
     await tester.tap(find.text('Complaints'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Create a new complaint'));
@@ -31,7 +34,7 @@ void main() {
     expect(find.text('Complaint information'), findsOneWidget);
 
     final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(9));
+    expect(fields, findsNWidgets(11));
     final resident = [
       'Maria L. Santos',
       '09XX XXX XXXX',
@@ -50,6 +53,8 @@ void main() {
       6: 'Main Street crossing',
       7: 'Nearby shop owner',
       8: 'The streetlight stopped working.',
+      9: 'Loud music from a nearby residence',
+      10: 'Every weekend evening',
     };
     for (final edit in edits.entries) {
       await tester.ensureVisible(fields.at(edit.key));
@@ -61,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(review);
     await tester.pumpAndSettle();
-    expect(find.text('Required'), findsNWidgets(2));
+    expect(find.text('Required'), findsNWidgets(3));
     expect(find.text('STEP 2 OF 3'), findsOneWidget);
 
     for (final entry in {4: DatePickerDialog, 5: TimePickerDialog}.entries) {
@@ -78,12 +83,8 @@ void main() {
     expect(date, isNotEmpty);
     expect(time, isNotEmpty);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('What can we help with?'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Continue'), 120);
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(fields.at(6));
+    await tester.enterText(fields.at(6), 'Main Street crossing');
     await tester.ensureVisible(review);
     await tester.pumpAndSettle();
     await tester.tap(review);
@@ -107,12 +108,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: Dashboard()));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(splashFactory: NoSplash.splashFactory),
+      home: const Dashboard(),
+    ));
     await tester.tap(find.text('Complaints'));
     await tester.pumpAndSettle();
-    expect(find.text('Verify Account'), findsNothing);
+    expect(find.text('Verify Account'), findsOneWidget);
     expect(find.text('My Complaints'), findsOneWidget);
-    expect(find.text('View details'), findsNWidgets(3));
+    expect(find.text('View details'), findsNWidgets(4));
     await tester.tap(find.text('Active'));
     await tester.pumpAndSettle();
     expect(find.text('BC-2026-0001'), findsOneWidget);
@@ -120,11 +124,11 @@ void main() {
     expect(find.text('BC-2026-0003'), findsNothing);
     await tester.tap(find.text('Resolved').first);
     await tester.pumpAndSettle();
-    expect(find.text('View details'), findsOneWidget);
+    expect(find.text('View details'), findsNWidgets(2));
     expect(find.text('BC-2026-0003'), findsOneWidget);
-    await tester.tap(find.text('View details'));
+    await tester.tap(find.text('View details').first);
     await tester.pumpAndSettle();
-    expect(find.text('Property Disputes'), findsNWidgets(2));
+    expect(find.text('Property Disputes'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('View My Complaint Reports'));

@@ -161,7 +161,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               children: [
                 const _BrandingRow(),
                 const SizedBox(height: 26),
-                Text('RESIDENT REGISTRATION', style: AppTextStyles.sectionLabel),
+                Text('RESIDENT REGISTRATION',
+                    style: AppTextStyles.sectionLabel),
                 const SizedBox(height: 8),
                 Text(
                   'Join ${AppStrings.appName}',
@@ -243,8 +244,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                   hint: 'Enter your password again',
                   controller: _confirmController,
                   focusNode: _confirmFocus,
-                  validator:
-                      Validators.confirmPassword(() => _passwordController.text),
+                  validator: Validators.confirmPassword(
+                      () => _passwordController.text),
                   autovalidateMode: _autovalidate,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),

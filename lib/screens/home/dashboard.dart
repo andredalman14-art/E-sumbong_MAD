@@ -1,15 +1,21 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/routes/app_routes.dart';
 import '../../services/auth_service.dart';
+import '../../services/complaint_service.dart';
+import '../../services/app_language.dart';
+import '../../services/translation_service.dart';
 
 part 'my_complaints.dart';
 part 'submit_complaint.dart';
@@ -27,14 +33,23 @@ const _ink = Color(0xFF1A1D1F);
 const _muted = Color(0xFF7A828A);
 const _mint = Color(0xFFF3E8FF);
 const _background = Color(0xFFF8F9FA);
-const _tabs = [
-  'Home',
-  'Complaints',
-  'Verify Account',
-  'Notifications',
-  'Profile'
-];
 const _navIcons = ['21597', 'a4683', '2c1cd', '22b83', '69fad'];
+
+String _tr(String key) => AppLanguageController.instance.text(key);
+
+List<String> _localizedTabs() => [
+      _tr('home'),
+      _tr('complaints'),
+      _tr('verifyAccount'),
+      _tr('notifications'),
+      _tr('profile'),
+    ];
+
+String _statusLabel(_Status status) => switch (status) {
+      _Status.review => _tr('underReview'),
+      _Status.verify => _tr('forVerification'),
+      _Status.resolved => _tr('resolved'),
+    };
 
 Widget _icon(String asset, double size, Color color) => SvgPicture.asset(
       'assets/icons/$asset.svg',
@@ -64,8 +79,14 @@ enum _Status {
 
 class _Ticket {
   const _Ticket(this.id, this.category, this.date, this.status,
-      [this.description = '']);
+      [this.description = '',
+      this.evidence = const [],
+      this.answers = const {},
+      this.location]);
   final String id, category, description;
+  final List<_Evidence> evidence;
+  final Map<String, String> answers;
+  final _IncidentLocation? location;
   final DateTime date;
   final _Status status;
   String get month => const [
@@ -93,7 +114,7 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  final tickets = [
+  final List<_Ticket> tickets = [
     _Ticket('BC-2026-0001', 'Noise', DateTime(2026, 2, 8), _Status.review),
     _Ticket('BC-2026-0002', 'Garbage / Cleanliness', DateTime(2026, 2, 14),
         _Status.verify),
@@ -106,6 +127,72 @@ class _DashboardState extends State<Dashboard> {
   String filter = 'Total', query = '';
   bool unread = true;
   bool tracking = false;
+  bool loadingComplaints = true;
+  final ComplaintService _complaintService = ComplaintService();
+
+  @override
+  void initState() {
+    super.initState();
+    AppLanguageController.instance.load();
+    _loadComplaints();
+  }
+
+  Future<void> _loadComplaints() async {
+    try {
+      final records = await _complaintService.loadComplaints();
+      final loaded = records.map(_ticketFromFirestore).toList();
+      if (!mounted) return;
+      setState(() {
+        final existingIds = tickets.map((ticket) => ticket.id).toSet();
+        tickets.insertAll(
+            0, loaded.where((ticket) => !existingIds.contains(ticket.id)));
+        loadingComplaints = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loadingComplaints = false);
+    }
+  }
+
+  _Ticket _ticketFromFirestore(Map<String, dynamic> data) {
+    final incident = (data['incident'] as Map?)?.cast<String, dynamic>() ?? {};
+    final evidence = ((data['evidence'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((item) => _Evidence(
+              path: item['path']?.toString() ?? '',
+              type: _EvidenceType.values.firstWhere(
+                (type) => type.name == item['type'],
+                orElse: () => _EvidenceType.image,
+              ),
+              caption: item['caption']?.toString() ?? '',
+            ))
+        .toList();
+    final coordinates =
+        incident['latitude'] is num && incident['longitude'] is num
+            ? _IncidentLocation(
+                address: incident['location']?.toString() ?? '',
+                latitude: (incident['latitude'] as num).toDouble(),
+                longitude: (incident['longitude'] as num).toDouble(),
+              )
+            : null;
+    final timestamp = data['submittedAt'];
+    final date = timestamp is Timestamp ? timestamp.toDate() : DateTime.now();
+    return _Ticket(
+      data['id']?.toString() ?? data['referenceNumber']?.toString() ?? '',
+      data['category']?.toString() ?? 'Other',
+      date,
+      _statusFromString(data['status']?.toString()),
+      data['description']?.toString() ?? '',
+      evidence,
+      ((data['answers'] as Map?) ?? const {})
+          .map((key, value) => MapEntry(key.toString(), value.toString())),
+      coordinates,
+    );
+  }
+
+  _Status _statusFromString(String? value) => _Status.values.firstWhere(
+        (status) => status.name == value || status.label == value,
+        orElse: () => _Status.review,
+      );
 
   void select(int index, {String status = 'Total', bool search = false}) =>
       setState(() {
@@ -166,7 +253,7 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> submitComplaint() async {
-    final draft = await Navigator.push<(String, String)>(
+    final draft = await Navigator.push<_ComplaintDraft>(
       context,
       MaterialPageRoute(builder: (_) => const _SubmitComplaint()),
     );
@@ -174,11 +261,55 @@ class _DashboardState extends State<Dashboard> {
     final now = DateTime.now();
     final number = (tickets.length + 1).toString().padLeft(4, '0');
     final ticket = _Ticket(
-        'BC-${now.year}-$number', draft.$1, now, _Status.review, draft.$2);
+        'BC-${now.year}-$number',
+        draft.category,
+        now,
+        _Status.review,
+        draft.description,
+        draft.evidence,
+        draft.answers,
+        draft.location);
     setState(() {
       tickets.insert(0, ticket);
       unread = true;
     });
+    try {
+      await _complaintService.saveComplaint(
+        id: ticket.id,
+        category: ticket.category,
+        description: ticket.description,
+        residentName: draft.residentName,
+        contactNumber: draft.contactNumber,
+        address: draft.address,
+        purok: draft.purok,
+        incidentDate: draft.incidentDate,
+        incidentTime: draft.incidentTime,
+        incidentLocation: draft.incidentLocation,
+        status: ticket.status.label,
+        submittedAt: ticket.date,
+        answers: draft.answers,
+        evidence: draft.evidence
+            .map((item) => {
+                  'path': item.path,
+                  'type': item.type.name,
+                  'caption': item.caption,
+                })
+            .toList(),
+        location: draft.location == null
+            ? null
+            : {
+                'latitude': draft.location!.latitude,
+                'longitude': draft.location!.longitude,
+              },
+      );
+    } catch (error) {
+      debugPrint('Firestore complaint sync failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Saved on this device, but could not sync to Firebase.')));
+      }
+    }
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -192,33 +323,37 @@ class _DashboardState extends State<Dashboard> {
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value:
-            tab == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        child: Scaffold(
-          backgroundColor: tab == 1 ? const Color(0xFFF7F9F8) : _background,
-          body: tab == 0
-              ? home()
-              : tab == 1
-                  ? complaints()
-                  : tab == 2
-                      ? verifyAccount()
-                      : tab == 3
-                          ? notifications()
-                          : tab == 4
-                              ? profile()
-                              : SafeArea(
-                                  child: ListView(
-                                  key: ValueKey(tab),
-                                  padding: const EdgeInsets.all(18),
-                                  children: [
-                                    _label(_tabs[tab], 24, bold: true),
-                                    const SizedBox(height: 18),
-                                    ...tabContent()
-                                  ],
-                                )),
-          bottomNavigationBar:
-              tab == 2 ? null : _Navigation(selected: tab, onSelect: select),
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: AppLanguageController.instance,
+        builder: (context, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value:
+              tab == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+          child: Scaffold(
+            backgroundColor: tab == 1 ? const Color(0xFFF7F9F8) : _background,
+            body: tab == 0
+                ? home()
+                : tab == 1
+                    ? complaints()
+                    : tab == 2
+                        ? verifyAccount()
+                        : tab == 3
+                            ? notifications()
+                            : tab == 4
+                                ? profile()
+                                : SafeArea(
+                                    child: ListView(
+                                    key: ValueKey(tab),
+                                    padding: const EdgeInsets.all(18),
+                                    children: [
+                                      _label(_localizedTabs()[tab], 24,
+                                          bold: true),
+                                      const SizedBox(height: 18),
+                                      ...tabContent()
+                                    ],
+                                  )),
+            bottomNavigationBar:
+                tab == 2 ? null : _Navigation(selected: tab, onSelect: select),
+          ),
         ),
       );
 
@@ -258,11 +393,25 @@ class _DashboardState extends State<Dashboard> {
               padding: const EdgeInsets.all(20),
               children: [
             TextField(
-                onChanged: (s) => setState(() => query = s),
-                decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Search by ticket ID or category')),
-            if (results.isEmpty) const Text('No matching complaints.'),
+              onChanged: (s) => setState(() => query = s),
+              decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: _tr('searchComplaints'),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: const BorderSide(color: Color(0xFFE1E7E3))),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: const BorderSide(color: Color(0xFFE1E7E3))),
+                  focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: const BorderSide(color: _green))),
+            ),
+            if (results.isEmpty) Text(_tr('noMatchingComplaints')),
             for (final t in results)
               Padding(
                   padding: const EdgeInsets.only(bottom: 16),
@@ -271,8 +420,8 @@ class _DashboardState extends State<Dashboard> {
             OutlinedButton.icon(
                 onPressed: reports,
                 icon: _icon('complaints_report', 18, _green),
-                label: _label('View My Complaint Reports', 13,
-                    color: _green, bold: true),
+                label:
+                    _label(_tr('viewReports'), 13, color: _green, bold: true),
                 style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(50),
                     backgroundColor: Colors.white,
@@ -289,7 +438,7 @@ class _DashboardState extends State<Dashboard> {
         for (final t in tickets)
           ListTile(
               leading: const Icon(Icons.notifications_outlined, color: _green),
-              title: Text('${t.category}: ${t.status.label}'),
+              title: Text('${t.category}: ${_statusLabel(t.status)}'),
               subtitle: Text(t.id),
               onTap: () => details(t))
       ];
@@ -392,10 +541,10 @@ class _DashboardState extends State<Dashboard> {
                                       ]))),
                         ]),
                         const SizedBox(height: 36),
-                        _label('Hello, User!', 23,
+                        _label(_tr('helloUser'), 23,
                             color: Colors.white, bold: true),
                         const SizedBox(height: 5),
-                        _label('How can we help you today?', 11,
+                        _label(_tr('howHelp'), 11,
                             color: const Color(0xFFEDE9FE)),
                       ])),
             ])),
@@ -406,11 +555,15 @@ class _DashboardState extends State<Dashboard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                   Expanded(
-                      child: action('Submit a Complaint', 'Report a concern',
-                          '7901f', true, submitComplaint)),
+                      child: action(
+                          _tr('submitComplaint'),
+                          _tr('reportConcern'),
+                          '7901f',
+                          true,
+                          submitComplaint)),
                   const SizedBox(width: 12),
                   Expanded(
-                      child: action('Track My Complaint', 'Check progress',
+                      child: action(_tr('trackComplaint'), _tr('checkProgress'),
                           '84557', false, () => select(1, search: true))),
                 ]))),
       ]),
@@ -419,10 +572,10 @@ class _DashboardState extends State<Dashboard> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: _label('My complaints', 16, bold: true)),
+              Expanded(child: _label(_tr('myComplaints'), 16, bold: true)),
               TextButton(
                   onPressed: () => select(1),
-                  child: _label('View all', 11, color: _green, bold: true))
+                  child: _label(_tr('viewAll'), 11, color: _green, bold: true))
             ]),
             Row(children: [
               for (final s in ['Total', 'Active', 'Resolved']) ...[
@@ -450,12 +603,12 @@ class _DashboardState extends State<Dashboard> {
                                       .padLeft(2, '0'),
                                   20,
                                   bold: true),
-                              _label(s, 10, color: _muted),
+                              _label(_tr(s.toLowerCase()), 10, color: _muted),
                             ]))),
               ],
             ]),
             const SizedBox(height: 21),
-            _label('Recent complaints', 16, bold: true),
+            _label(_tr('recentComplaints'), 16, bold: true),
             const SizedBox(height: 12),
             for (final t in tickets.take(3)) ticketCard(t),
             const SizedBox(height: 8),
@@ -470,11 +623,10 @@ class _DashboardState extends State<Dashboard> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        _label('My Complaint Reports', 13,
+                        _label(_tr('complaintReports'), 13,
                             color: _green, bold: true),
                         const SizedBox(height: 3),
-                        _label('View your monthly complaint summary', 10,
-                            color: _green),
+                        _label(_tr('monthlySummary'), 10, color: _green),
                       ])),
                   _icon('476a3', 16, _green)
                 ])),
@@ -522,7 +674,7 @@ class _DashboardState extends State<Dashboard> {
               _icon('a8f9d', 12, _muted),
               const SizedBox(width: 6),
               Expanded(child: _label(t.displayDate, 10, color: _muted)),
-              _label('View details', 10, color: _green, bold: true)
+              _label(_tr('viewDetails'), 10, color: _green, bold: true)
             ]),
           ])));
 }
@@ -531,7 +683,7 @@ Widget _badge(_Status s) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration:
         BoxDecoration(color: s.fill, borderRadius: BorderRadius.circular(999)),
-    child: _label(s.label, 9, color: s.ink, bold: true));
+    child: _label(_statusLabel(s), 9, color: s.ink, bold: true));
 
 class _Panel extends StatelessWidget {
   const _Panel(
@@ -575,7 +727,7 @@ class _Navigation extends StatelessWidget {
         SafeArea(
             top: false,
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (int i = 0; i < _tabs.length; i++)
+              for (int i = 0; i < _localizedTabs().length; i++)
                 Expanded(
                     child: Semantics(
                         selected: selected == i,
@@ -633,7 +785,8 @@ class _Navigation extends StatelessWidget {
                                           const SizedBox(height: 6),
                                           FittedBox(
                                               fit: BoxFit.scaleDown,
-                                              child: _label(_tabs[i], 10,
+                                              child: _label(
+                                                  _localizedTabs()[i], 10,
                                                   color: i == 2 || i == selected
                                                       ? _green
                                                       : _muted,

@@ -40,46 +40,43 @@ class _Notifications extends StatefulWidget {
 class _NotificationsState extends State<_Notifications> {
   final Set<String> read = {'received', 'announcement', 'resolved'};
 
-  List<_Notice> get notices => const [
+  List<_Notice> get notices => [
         _Notice(
           id: 'status',
-          title: 'Status Updated',
-          body: 'Your complaint BC-2026-0001 is now Under Review.',
-          time: '2 hours ago',
+          title: _tr('statusUpdated'),
+          body: _tr('statusBody'),
+          time: _tr('hoursAgo'),
           icon: Icons.error_outline,
           ticketId: 'BC-2026-0001',
         ),
         _Notice(
           id: 'remarks',
-          title: 'Official Remarks Added',
-          body: 'Barangay Secretary added remarks to BC-2026-0001.',
-          time: 'Yesterday',
+          title: _tr('officialRemarks'),
+          body: _tr('remarksBody'),
+          time: _tr('yesterday'),
           icon: Icons.chat_bubble_outline,
           ticketId: 'BC-2026-0001',
         ),
         _Notice(
           id: 'received',
-          title: 'Complaint Received',
-          body:
-              'Your complaint BC-2026-0002 has been recorded and is queued for verification.',
+          title: _tr('complaintReceived'),
+          body: _tr('receivedBody'),
           time: 'Feb 14, 2026',
           icon: Icons.check_circle_outline,
           ticketId: 'BC-2026-0002',
         ),
         _Notice(
           id: 'announcement',
-          title: 'Barangay Announcement',
-          body:
-              'Scheduled clean-up drive this Saturday, Feb 21 at 7:00 AM along Mabini Street.',
+          title: _tr('barangayAnnouncement'),
+          body: _tr('announcementBody'),
           time: 'Feb 12, 2026',
           icon: Icons.notifications_none,
           blue: true,
         ),
         _Notice(
           id: 'resolved',
-          title: 'Complaint Resolved',
-          body:
-              'Your complaint BC-2026-0003 (Property Disputes) has been marked as Resolved.',
+          title: _tr('complaintResolved'),
+          body: _tr('resolvedBody'),
           time: 'Jan 28, 2026',
           icon: Icons.check_circle_outline,
           ticketId: 'BC-2026-0003',
@@ -114,7 +111,7 @@ class _NotificationsState extends State<_Notifications> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: _label('Close', 13, color: _green, bold: true)),
+              child: _label(_tr('close'), 13, color: _green, bold: true)),
         ],
       ),
     );
@@ -133,15 +130,15 @@ class _NotificationsState extends State<_Notifications> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      _label('STAY INFORMED', 8, color: _green, bold: true),
+                      _label(_tr('stayInformed'), 8, color: _green, bold: true),
                       const SizedBox(height: 4),
-                      _label('Notifications', 22, bold: true),
+                      _label(_tr('notifications'), 22, bold: true),
                     ])),
                 TextButton(
                   onPressed: markAllRead,
                   style: TextButton.styleFrom(
                       padding: const EdgeInsets.only(bottom: 2)),
-                  child: _label('Mark all read', 11, color: _green, bold: true),
+                  child: _label(_tr('markAllRead'), 11, color: _green, bold: true),
                 ),
               ]),
             ),

@@ -33,9 +33,8 @@ class _VerifyAccountState extends State<_VerifyAccount> {
       return;
     }
     if (documentType == null || !uploaded) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content:
-              Text('Select a document type and upload proof of residency.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_tr('selectDocumentType'))));
       return;
     }
     Navigator.push<void>(
@@ -94,7 +93,7 @@ class _VerifyAccountState extends State<_VerifyAccount> {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12))),
                   icon: const Icon(Icons.chevron_left, color: _ink))),
-          title: _label('Verify Your Residency', 15, bold: true),
+          title: _label(_tr('verifyResidency'), 15, bold: true),
           actions: const [SizedBox(width: 60)]),
       body: ListView(
           padding: const EdgeInsets.fromLTRB(10, 12, 10, 24),
@@ -106,16 +105,15 @@ class _VerifyAccountState extends State<_VerifyAccount> {
 
   Widget _personalInformation() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('STEP 1 OF 3', 10, color: _green, bold: true),
+        _label(_tr('stepOne'), 10, color: _green, bold: true),
         const SizedBox(height: 5),
         Row(children: [
           _softIcon(Icons.person_outline),
           const SizedBox(width: 10),
-          _label('Personal Information', 20, bold: true)
+          _label(_tr('personalInformation'), 20, bold: true)
         ]),
         const SizedBox(height: 8),
-        _hint(
-            'Before using the Barangay Poblacion Complaint Reporting System, please confirm that you are a resident of this barangay.'),
+        _hint(_tr('residentIntro')),
         const SizedBox(height: 18),
         _field('Full Name', fullName),
         _field('Contact Number', contact),
@@ -123,31 +121,29 @@ class _VerifyAccountState extends State<_VerifyAccount> {
         _field('Purok', null, value: purok, dropdown: true),
         _field('Length of Residence', length, optional: true),
         const SizedBox(height: 14),
-        _info(
-            'Please provide accurate information to help barangay personnel verify your residency.'),
+        _info(_tr('accurateInfo')),
         const SizedBox(height: 14),
-        _primaryButton('Continue to Document', next),
+        _primaryButton(_tr('continueDocument'), next),
       ]);
 
   Widget _residencyDocument() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('STEP 2 OF 3', 10, color: _green, bold: true),
+        _label(_tr('stepTwo'), 10, color: _green, bold: true),
         const SizedBox(height: 5),
         Row(children: [
           _softIcon(Icons.description_outlined),
           const SizedBox(width: 10),
-          _label('Residency Document', 20, bold: true)
+          _label(_tr('residencyDocument'), 20, bold: true)
         ]),
         const SizedBox(height: 8),
-        _hint(
-            'Before using the Barangay Poblacion Complaint Reporting System, please confirm that you are a resident of this barangay.'),
+        _hint(_tr('residentIntro')),
         const SizedBox(height: 18),
-        _label('Upload Proof of Residency', 14, bold: true),
+        _label(_tr('uploadProof'), 14, bold: true),
         const SizedBox(height: 4),
-        _hint('Select an official document type accepted for this prototype.'),
+        _hint(_tr('acceptedDocument')),
         const SizedBox(height: 12),
-        _field('Document Type', null,
-            value: documentType ?? 'Select a document type',
+        _field(_tr('documentType'), null,
+            value: documentType ?? _tr('selectDocumentType'),
             dropdown: true,
             onTap: chooseDocument),
         const SizedBox(height: 12),
@@ -166,31 +162,34 @@ class _VerifyAccountState extends State<_VerifyAccount> {
                         children: [
                       _softIcon(uploaded ? Icons.check : Icons.add, size: 30),
                       const SizedBox(height: 5),
-                      _label(uploaded ? 'Document Uploaded' : 'Upload Document',
+                      _label(
+                          uploaded
+                              ? _tr('documentUploaded')
+                              : _tr('uploadDocument'),
                           12,
-                          color: _green, bold: true),
-                      _label('Tap to select a sample file', 10, color: _muted),
-                      _label('JPG, PNG, or PDF', 9, color: _muted),
+                          color: _green,
+                          bold: true),
+                      _label(_tr('tapSelectSample'), 10, color: _muted),
+                      _label(_tr('fileTypes'), 9, color: _muted),
                     ])))),
         const SizedBox(height: 14),
-        _info(
-            'Your submitted document will be used for residency verification by authorized barangay personnel only.'),
+        _info(_tr('documentOnly')),
         const SizedBox(height: 18),
-        _primaryButton('Continue to Review', next),
+        _primaryButton(_tr('continueReview'), next),
       ]);
 
   Widget _verificationStepper(int current) => Row(children: [
-        _step('1', 'Personal Information', current >= 0),
+        _step('1', _tr('personalInformation'), current >= 0),
         Expanded(
             child: Container(
                 height: 2,
                 color: current >= 1 ? _green : const Color(0xFFE2E6E9))),
-        _step('2', 'Residency Document', current >= 1),
+        _step('2', _tr('residencyDocument'), current >= 1),
         Expanded(
             child: Container(
                 height: 2,
                 color: current >= 2 ? _green : const Color(0xFFE2E6E9))),
-        _step('3', 'Review & Submit', current >= 2),
+        _step('3', _tr('reviewSubmit'), current >= 2),
       ]);
 
   Widget _step(String number, String title, bool active) => SizedBox(

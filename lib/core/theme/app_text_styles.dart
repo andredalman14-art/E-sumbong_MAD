@@ -27,14 +27,14 @@ class AppTextStyles {
     );
   }
 
-  static TextStyle get screenHeading => _base(
-      size: 24, weight: FontWeight.w700, color: AppColors.textPrimary);
+  static TextStyle get screenHeading =>
+      _base(size: 24, weight: FontWeight.w700, color: AppColors.textPrimary);
 
   static TextStyle get welcomeHeading =>
       _base(size: 28, weight: FontWeight.w700, color: AppColors.white);
 
-  static TextStyle get appBarTitle => _base(
-      size: 18, weight: FontWeight.w700, color: AppColors.textPrimary);
+  static TextStyle get appBarTitle =>
+      _base(size: 18, weight: FontWeight.w700, color: AppColors.textPrimary);
 
   static TextStyle get sectionLabel => _base(
         size: 11,
@@ -76,10 +76,8 @@ class AppTextStyles {
   static TextStyle get prefixText =>
       _base(size: 14, weight: FontWeight.w500, color: AppColors.textSecondary);
 
-  static TextStyle get placeholder => _base(
-      size: 14,
-      weight: FontWeight.w400,
-      color: const Color(0xFFA3AAA6));
+  static TextStyle get placeholder =>
+      _base(size: 14, weight: FontWeight.w400, color: const Color(0xFFA3AAA6));
 
   static TextStyle get error =>
       _base(size: 12, weight: FontWeight.w500, color: AppColors.error);

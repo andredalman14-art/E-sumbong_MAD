@@ -78,7 +78,7 @@ class _Profile extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _label('ACCOUNT', 10, color: const Color(0xFFDDD6FE), bold: true),
         const SizedBox(height: 4),
-        _label('Profile', 25, color: Colors.white, bold: true),
+        _label(_tr('profile'), 25, color: Colors.white, bold: true),
         const SizedBox(height: 18),
         Row(children: [
           _profileAvatar(account.profileImagePath, 58),
@@ -142,7 +142,7 @@ class _Profile extends StatelessWidget {
           _menu(
               context,
               Icons.edit_outlined,
-              'Edit Profile',
+              _tr('editProfile'),
               () => Navigator.push<void>(
                     context,
                     MaterialPageRoute(
@@ -152,20 +152,28 @@ class _Profile extends StatelessWidget {
                       ),
                     ),
                   )),
-          _menu(context, Icons.description_outlined, 'My Complaint Reports',
+          _menu(context, Icons.description_outlined, _tr('complaintReports'),
               onReports),
           _menu(
               context,
               Icons.notifications_none_outlined,
-              'Notification Settings',
+              _tr('notificationSettings'),
               () => Navigator.push<void>(
                   context,
                   MaterialPageRoute(
                       builder: (_) => const _NotificationSettings()))),
           _menu(
               context,
+              Icons.language_outlined,
+              _tr('language'),
+              () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const _LanguageSettings()))),
+          _menu(
+              context,
               Icons.help_outline,
-              'Help & Support',
+              _tr('helpSupport'),
               () => Navigator.push<void>(context,
                   MaterialPageRoute(builder: (_) => const _HelpSupport()))),
         ],
@@ -241,9 +249,9 @@ class _Profile extends StatelessWidget {
         child: OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),
           icon: const Icon(Icons.logout, size: 19, color: Color(0xFFDC2626)),
-          label: const Text('Logout',
-              style: TextStyle(
-                  color: Color(0xFFDC2626), fontWeight: FontWeight.w700)),
+          label: Text(_tr('logout'),
+              style: const TextStyle(
+                  color: const Color(0xFFDC2626), fontWeight: FontWeight.w700)),
           style: OutlinedButton.styleFrom(
               backgroundColor: Colors.white,
               side: const BorderSide(color: Color(0xFFFECACA)),
@@ -367,7 +375,7 @@ class _EditProfileState extends State<_EditProfile> {
           leading: IconButton(
               onPressed: () => Navigator.pop(context),
               icon: const Icon(Icons.chevron_left, color: _ink)),
-          title: _label('Edit Profile', 16, bold: true),
+          title: _label(_tr('editProfile'), 16, bold: true),
           centerTitle: true,
         ),
         body: ListView(
@@ -503,6 +511,130 @@ class _EditProfileState extends State<_EditProfile> {
       );
 }
 
+class _LanguageSettings extends StatefulWidget {
+  const _LanguageSettings();
+
+  @override
+  State<_LanguageSettings> createState() => _LanguageSettingsState();
+}
+
+class _LanguageSettingsState extends State<_LanguageSettings> {
+  late AppLanguage selected;
+
+  @override
+  void initState() {
+    super.initState();
+    selected = AppLanguageController.instance.current;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: _background,
+        appBar: _settingsAppBar(context, _tr('languageSettings')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+          children: [
+            _settingsIntro(
+              Icons.language_outlined,
+              _tr('language'),
+              _tr('chooseLanguage'),
+            ),
+            const SizedBox(height: 16),
+            _settingsCard(
+              _tr('language'),
+              [
+                for (final language in AppLanguage.values)
+                  RadioListTile<AppLanguage>(
+                    contentPadding: EdgeInsets.zero,
+                    value: language,
+                    groupValue: selected,
+                    title: Text(language.label),
+                    onChanged: (value) async {
+                      if (value != null) {
+                        setState(() => selected = value);
+                        await AppLanguageController.instance.setLanguage(value);
+                        if (!context.mounted) return;
+                        await showDialog<void>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: Text(_tr('restartRequired')),
+                            content: Text(_tr('restartMessage')),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: Text(_tr('cancel')),
+                              ),
+                              FilledButton(
+                                onPressed: () => SystemNavigator.pop(),
+                                child: Text(_tr('restartNow')),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                    },
+                    activeColor: _green,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  PreferredSizeWidget _settingsAppBar(BuildContext context, String title) =>
+      AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.chevron_left, color: _ink),
+        ),
+        title: _label(title, 16, bold: true),
+        centerTitle: true,
+      );
+
+  Widget _settingsIntro(IconData icon, String title, String body) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _mint,
+          border: Border.all(color: const Color(0xFFE9D5FF)),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _profileIconBox(icon),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _label(title, 13, color: _green, bold: true),
+                const SizedBox(height: 4),
+                _label(body, 10, color: const Color(0xFF3B5547)),
+              ],
+            ),
+          ),
+        ]),
+      );
+
+  Widget _settingsCard(String title, List<Widget> children) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: const Color(0xFFECEFF1)),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label(title, 14, bold: true),
+            const SizedBox(height: 6),
+            ...children,
+          ],
+        ),
+      );
+}
+
 class _NotificationSettings extends StatefulWidget {
   const _NotificationSettings();
 
@@ -519,7 +651,7 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: _background,
-        appBar: _settingsAppBar(context, 'Notification Settings'),
+        appBar: _settingsAppBar(context, _tr('notificationSettings')),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
           children: [

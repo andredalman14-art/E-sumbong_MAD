@@ -1,9 +1,59 @@
 part of 'dashboard.dart';
 
-class _ComplaintDetails extends StatelessWidget {
+class _ComplaintDetails extends StatefulWidget {
   const _ComplaintDetails({required this.ticket, required this.onNavigate});
   final _Ticket ticket;
   final ValueChanged<int> onNavigate;
+
+  @override
+  State<_ComplaintDetails> createState() => _ComplaintDetailsState();
+}
+
+class _ComplaintDetailsState extends State<_ComplaintDetails> {
+  final _translated = <String, String>{};
+
+  _Ticket get ticket => widget.ticket;
+  ValueChanged<int> get onNavigate => widget.onNavigate;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTranslations();
+  }
+
+  String _decoded(String value) {
+    try {
+      return Uri.decodeComponent(value);
+    } catch (_) {
+      return value;
+    }
+  }
+
+  Future<void> _loadTranslations() async {
+    final description = ticket.description.isNotEmpty
+        ? ticket.description
+        : ticket.category.contains('Garbage')
+            ? 'Uncollected waste along Mabini Street'
+            : ticket.category.contains('Property')
+                ? 'Boundary concern with adjacent property'
+                : ticket.category.contains('Public')
+                    ? 'Damaged streetlight near the covered court'
+                    : 'very disturbing';
+    final values = <String>[ticket.category, description];
+    values.add(update);
+    if (ticket.location != null) values.add(ticket.location!.address);
+    for (final answer in ticket.answers.entries) {
+      values.add(answer.key);
+      values.add(answer.value);
+    }
+    final translated = await TranslationService.instance
+        .translateAll(values, AppLanguageController.instance.current);
+    if (!mounted) return;
+    setState(() => _translated.addAll(translated));
+  }
+
+  String _value(String value) =>
+      _translated[_decoded(value)] ?? _decoded(value);
 
   int get currentStep => ticket.status == _Status.resolved
       ? 4
@@ -47,7 +97,7 @@ class _ComplaintDetails extends StatelessWidget {
               icon: const Icon(Icons.chevron_left, size: 17, color: _ink),
             ),
           ),
-          title: _label('Complaint Details', 15, bold: true),
+          title: _label(_tr('complaintDetails'), 15, bold: true),
           actions: const [SizedBox(width: 42)],
         ),
         body: ListView(
@@ -55,11 +105,18 @@ class _ComplaintDetails extends StatelessWidget {
           children: [
             _summary(),
             const SizedBox(height: 10),
-            _section('Status progress', _progress()),
+            _section(_tr('statusProgress'), _progress()),
             const SizedBox(height: 10),
-            _section('Complaint information', _information()),
+            _section(_tr('complaintInformation'), _information()),
+            if (ticket.evidence.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _section(_tr('supportingEvidence'), _evidence()),
+            ],
             const SizedBox(height: 10),
-            _updates(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _updates(),
+            ),
           ],
         ),
         bottomNavigationBar: _Navigation(selected: 1, onSelect: onNavigate),
@@ -81,7 +138,7 @@ class _ComplaintDetails extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-                child: _label('Reference number', 9,
+                child: _label(_tr('referenceNumber'), 9,
                     color: const Color(0xFFD8F1DF))),
             _smallStatus(),
           ]),
@@ -91,8 +148,10 @@ class _ComplaintDetails extends StatelessWidget {
           const Divider(color: Color(0x2678B890), height: 1),
           const SizedBox(height: 9),
           Row(children: [
-            Expanded(child: _summaryValue('Category', ticket.category)),
-            Expanded(child: _summaryValue('Submitted', ticket.displayDate)),
+            Expanded(
+                child: _summaryValue(_tr('category'), _value(ticket.category))),
+            Expanded(
+                child: _summaryValue(_tr('submitted'), ticket.displayDate)),
           ]),
         ]),
       );
@@ -103,8 +162,12 @@ class _ComplaintDetails extends StatelessWidget {
             color: Colors.white.withValues(alpha: .15),
             borderRadius: BorderRadius.circular(999)),
         child: _label(
-            ticket.status == _Status.resolved ? 'Resolved' : 'Submitted', 9,
-            color: Colors.white, bold: true),
+            ticket.status == _Status.resolved
+                ? _tr('resolved')
+                : _tr('submittedStatus'),
+            9,
+            color: Colors.white,
+            bold: true),
       );
 
   Widget _summaryValue(String label, String value) => Column(
@@ -117,7 +180,12 @@ class _ComplaintDetails extends StatelessWidget {
       );
 
   Widget _progress() {
-    const names = ['Submitted', 'For Verification', 'Under Review', 'Resolved'];
+    final names = [
+      _tr('submittedStatus'),
+      _tr('forVerification'),
+      _tr('underReview'),
+      _tr('resolved'),
+    ];
     return Column(children: [
       for (var i = 0; i < names.length; i++)
         _progressRow(i, names[i], i + 1 == 1 ? 'Current status' : 'Upcoming',
@@ -163,17 +231,54 @@ class _ComplaintDetails extends StatelessWidget {
                   active ? _green : (done ? _green : const Color(0xFF68766D)),
               bold: true),
           const SizedBox(height: 1),
-          _label(active ? subtitle : (done ? 'Completed' : 'Upcoming'), 9,
+          _label(
+              active ? subtitle : (done ? _tr('completed') : _tr('upcoming')),
+              9,
               color: const Color(0xFFA3ADA7)),
         ]),
       ]),
     );
   }
 
-  Widget _information() => Column(children: [
-        _infoValue('Submission method', 'Mobile App'),
-        _infoValue('Description', description),
-      ]);
+  Widget _information() => SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (ticket.location != null)
+              _infoValue(
+                  _tr('incidentLocation'),
+                  '${_value(ticket.location!.address)} (${ticket.location!.latitude.toStringAsFixed(5)}, ${ticket.location!.longitude.toStringAsFixed(5)})'),
+            _infoValue(_tr('description'), _value(description)),
+            for (final answer in ticket.answers.entries)
+              _infoValue(_value(answer.key), _value(answer.value)),
+          ],
+        ),
+      );
+
+  Widget _evidence() => Column(
+        children: [
+          for (final item in ticket.evidence)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                  item.type == _EvidenceType.video
+                      ? Icons.videocam_outlined
+                      : item.type == _EvidenceType.audio
+                          ? Icons.mic_none
+                          : Icons.image_outlined,
+                  color: _green),
+              title: Text(item.caption.isEmpty
+                  ? _tr('evidenceAttached')
+                  : _value(item.caption)),
+              subtitle: Text(item.type == _EvidenceType.video
+                  ? _tr('videoEvidence')
+                  : item.type == _EvidenceType.audio
+                      ? _tr('voiceEvidence')
+                      : _tr('photoEvidence')),
+            ),
+        ],
+      );
 
   Widget _infoValue(String label, String value) => Padding(
         padding: const EdgeInsets.only(bottom: 9),
@@ -186,7 +291,7 @@ class _ComplaintDetails extends StatelessWidget {
 
   Widget _updates() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('Barangay updates', 11, bold: true),
+        _label(_tr('barangayUpdates'), 11, bold: true),
         const SizedBox(height: 6),
         Container(
           padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
@@ -199,10 +304,10 @@ class _ComplaintDetails extends StatelessWidget {
             _label('${ticket.displayDate} • 4:45 PM', 7,
                 color: const Color(0xFF90A1B9)),
             const SizedBox(height: 5),
-            _label('Complaint submitted', 11,
+            _label(_tr('complaintSubmitted'), 11,
                 color: const Color(0xFF1D293D), bold: true),
             const SizedBox(height: 3),
-            _label(update, 9, color: const Color(0xFF90A1B9)),
+            _label(_value(update), 9, color: const Color(0xFF90A1B9)),
           ]),
         ),
       ]);

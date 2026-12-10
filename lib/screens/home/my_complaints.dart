@@ -16,17 +16,17 @@ class _ComplaintsHeader extends StatelessWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    const Text('RESIDENT SERVICES',
-                        style: TextStyle(
+                    Text(_tr('residentServices'),
+                        style: const TextStyle(
                             fontSize: 10,
                             letterSpacing: 1.3,
                             fontWeight: FontWeight.w800,
                             color: _green)),
                     const SizedBox(height: 4),
-                    _label('My Complaints', 24, bold: true),
+                    _label(_tr('myComplaints'), 24, bold: true),
                   ])),
               IconButton.filled(
-                  tooltip: 'Create a new complaint',
+                  tooltip: _tr('createComplaint'),
                   onPressed: onAdd,
                   style: IconButton.styleFrom(
                       backgroundColor: _green,
@@ -68,7 +68,10 @@ class _ComplaintFilters extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: Center(
                                   child: _label(
-                                      status == 'Total' ? 'All' : status, 12,
+                                      status == 'Total'
+                                          ? _tr('all')
+                                          : _tr(status.toLowerCase()),
+                                      12,
                                       color:
                                           status == selected ? _green : _muted,
                                       bold: status == selected))))))),
@@ -92,7 +95,7 @@ class _ComplaintCard extends StatelessWidget {
               decoration: BoxDecoration(
                   color: ticket.status.fill,
                   borderRadius: BorderRadius.circular(999)),
-              child: Text(ticket.status.label,
+              child: Text(_statusLabel(ticket.status),
                   style: TextStyle(
                       color: ticket.status.ink,
                       fontSize: 11,
@@ -104,7 +107,7 @@ class _ComplaintCard extends StatelessWidget {
           _icon('complaints_calendar', 14, _muted),
           const SizedBox(width: 6),
           Expanded(child: _label(ticket.displayDate, 12, color: _muted)),
-          _label('View details', 12, color: _green, bold: true)
+          _label(_tr('viewDetails'), 12, color: _green, bold: true)
         ]),
       ]));
 }

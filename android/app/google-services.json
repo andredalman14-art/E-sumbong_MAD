@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "242281138457",
+    "project_id": "baryolink-9d2ed",
+    "storage_bucket": "baryolink-9d2ed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:242281138457:android:c54153f1e1daca23ffdd88",
+        "android_client_info": {
+          "package_name": "com.example.baryolink_auth"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkxnJlWU2aO-iXe4uFoFJDfWFY3r88UGc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
