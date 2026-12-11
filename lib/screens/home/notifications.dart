@@ -8,7 +8,6 @@ class _Notice {
     required this.time,
     required this.icon,
     this.ticketId,
-    this.blue = false,
   });
 
   final String id;
@@ -17,7 +16,7 @@ class _Notice {
   final String time;
   final IconData icon;
   final String? ticketId;
-  final bool blue;
+  final bool blue = false;
 }
 
 class _Notifications extends StatefulWidget {
@@ -38,51 +37,19 @@ class _Notifications extends StatefulWidget {
 }
 
 class _NotificationsState extends State<_Notifications> {
-  final Set<String> read = {'received', 'announcement', 'resolved'};
+  final Set<String> read = {};
 
   List<_Notice> get notices => [
-        _Notice(
-          id: 'status',
-          title: _tr('statusUpdated'),
-          body: _tr('statusBody'),
-          time: _tr('hoursAgo'),
-          icon: Icons.error_outline,
-          ticketId: 'BC-2026-0001',
-        ),
-        _Notice(
-          id: 'remarks',
-          title: _tr('officialRemarks'),
-          body: _tr('remarksBody'),
-          time: _tr('yesterday'),
-          icon: Icons.chat_bubble_outline,
-          ticketId: 'BC-2026-0001',
-        ),
-        _Notice(
-          id: 'received',
-          title: _tr('complaintReceived'),
-          body: _tr('receivedBody'),
-          time: 'Feb 14, 2026',
-          icon: Icons.check_circle_outline,
-          ticketId: 'BC-2026-0002',
-        ),
-        _Notice(
-          id: 'announcement',
-          title: _tr('barangayAnnouncement'),
-          body: _tr('announcementBody'),
-          time: 'Feb 12, 2026',
-          icon: Icons.notifications_none,
-          blue: true,
-        ),
-        _Notice(
-          id: 'resolved',
-          title: _tr('complaintResolved'),
-          body: _tr('resolvedBody'),
-          time: 'Jan 28, 2026',
-          icon: Icons.check_circle_outline,
-          ticketId: 'BC-2026-0003',
-        ),
+        for (final ticket in widget.tickets)
+          _Notice(
+            id: ticket.id,
+            title: _tr('complaintReceived'),
+            body: '${ticket.displayCategory} · ${_statusLabel(ticket.status)}',
+            time: ticket.displayDate,
+            icon: Icons.notifications_none,
+            ticketId: ticket.id,
+          ),
       ];
-
   void markAllRead() {
     setState(() => read.addAll(notices.map((notice) => notice.id)));
     widget.onUnreadChanged(false);
@@ -138,7 +105,8 @@ class _NotificationsState extends State<_Notifications> {
                   onPressed: markAllRead,
                   style: TextButton.styleFrom(
                       padding: const EdgeInsets.only(bottom: 2)),
-                  child: _label(_tr('markAllRead'), 11, color: _green, bold: true),
+                  child:
+                      _label(_tr('markAllRead'), 11, color: _green, bold: true),
                 ),
               ]),
             ),

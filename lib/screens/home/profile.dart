@@ -342,7 +342,7 @@ class _EditProfileState extends State<_EditProfile> {
           const SnackBar(content: Text('Please complete all profile fields.')));
       return;
     }
-    MockAuthService.currentAccount = ResidentAccount(
+    final account = ResidentAccount(
       firstName: firstName.text.trim(),
       lastName: lastName.text.trim(),
       mobileNumber: mobileNumber.text.trim(),
@@ -351,7 +351,15 @@ class _EditProfileState extends State<_EditProfile> {
       isVerified: widget.account.isVerified,
       profileImagePath: profileImagePath,
     );
-    await MockAuthService.persistCurrentAccount();
+    try {
+      await const ResidentAuthService().saveProfile(account);
+    } on AuthException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    }
     if (!mounted) return;
     widget.onSaved();
     Navigator.pop(context);
@@ -390,7 +398,7 @@ class _EditProfileState extends State<_EditProfile> {
             _editField('First Name', firstName),
             _editField('Last Name', lastName),
             _editField('Contact Number', mobileNumber,
-                keyboardType: TextInputType.phone),
+                keyboardType: TextInputType.phone, readOnly: true),
             _editField('Complete Address', address,
                 keyboardType: TextInputType.streetAddress),
             _editField('Purok', purok),
@@ -479,7 +487,7 @@ class _EditProfileState extends State<_EditProfile> {
       );
 
   Widget _editField(String label, TextEditingController controller,
-          {TextInputType? keyboardType}) =>
+          {TextInputType? keyboardType, bool readOnly = false}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -487,6 +495,7 @@ class _EditProfileState extends State<_EditProfile> {
           const SizedBox(height: 5),
           TextField(
             controller: controller,
+            readOnly: readOnly,
             keyboardType: keyboardType,
             textCapitalization: TextCapitalization.words,
             style: const TextStyle(fontSize: 12, color: _ink),

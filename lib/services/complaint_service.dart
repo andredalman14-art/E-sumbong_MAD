@@ -1,14 +1,32 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:math';
+
+import 'auth_service.dart';
 
 class ComplaintService {
-  ComplaintService({FirebaseFirestore? firestore}) : _firestore = firestore;
+  ComplaintService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+      : _firestore = firestore,
+        _auth = auth;
 
   final FirebaseFirestore? _firestore;
+  final FirebaseAuth? _auth;
 
   FirebaseFirestore get _database => _firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> get _complaints =>
-      _database.collection('complaints');
+  String _requireUserId() {
+    final uid = (_auth ?? FirebaseAuth.instance).currentUser?.uid;
+    if (uid == null) {
+      throw const AuthException('Sign in to access your complaints.');
+    }
+    return uid;
+  }
+
+  CollectionReference<Map<String, dynamic>> _complaints(String uid) =>
+      _database.collection('users').doc(uid).collection('complaints');
+
+  static String newReferenceNumber(DateTime date) =>
+      'BC-${date.year}-${date.millisecondsSinceEpoch.toRadixString(36).toUpperCase()}${Random.secure().nextInt(1679616).toRadixString(36).padLeft(4, '0').toUpperCase()}';
 
   Future<void> saveComplaint({
     required String id,
@@ -27,7 +45,9 @@ class ComplaintService {
     required List<Map<String, dynamic>> evidence,
     Map<String, dynamic>? location,
   }) async {
-    await _complaints.doc(id).set({
+    final uid = _requireUserId();
+    await _complaints(uid).doc(id).set({
+      'ownerId': uid,
       'referenceNumber': id,
       'category': category,
       'description': description,
@@ -52,7 +72,8 @@ class ComplaintService {
   }
 
   Future<List<Map<String, dynamic>>> loadComplaints() async {
-    final snapshot = await _complaints
+    final uid = _requireUserId();
+    final snapshot = await _complaints(uid)
         .orderBy('submittedAt', descending: true)
         .limit(100)
         .get();

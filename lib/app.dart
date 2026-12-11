@@ -7,6 +7,7 @@ import 'screens/auth/create_account_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/dashboard.dart';
+import 'services/auth_service.dart';
 
 class BaryoLinkApp extends StatelessWidget {
   const BaryoLinkApp({super.key});
@@ -24,10 +25,14 @@ class BaryoLinkApp extends StatelessWidget {
         maxScaleFactor: 1.3,
         child: child ?? const SizedBox.shrink(),
       ),
-      initialRoute: AppRoutes.login,
+      initialRoute: ResidentSession.instance.userId == null
+          ? AppRoutes.login
+          : AppRoutes.home,
       routes: {
         AppRoutes.login: (_) => const LoginScreen(),
-        AppRoutes.home: (_) => const Dashboard(),
+        AppRoutes.home: (_) => ResidentSession.instance.userId == null
+            ? const LoginScreen()
+            : const Dashboard(),
         AppRoutes.createAccount: (_) => const CreateAccountScreen(),
         AppRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
       },

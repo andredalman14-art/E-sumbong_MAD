@@ -20,7 +20,7 @@ const double _cardOverlap = 44;
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
-    this.authService = const MockAuthService(),
+    this.authService = const ResidentAuthService(),
   });
 
   final AuthService authService;

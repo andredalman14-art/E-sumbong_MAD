@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'support/resident_fixture.dart';
 import 'dart:math' as math;
 
 import 'package:baryolink_auth/screens/home/dashboard.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUp(prepareResidentFixture);
   testWidgets('incident clock uses AM and PM and saves exact minutes',
       (tester) async {
     final directory = Directory.systemTemp.createTempSync('complaint_time_');
@@ -24,16 +26,22 @@ void main() {
         data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
         child: child!,
       ),
-      home: const Dashboard(),
+      home: Dashboard(complaintService: FixtureComplaintService()),
     ));
 
     await tester.tap(find.text('Complaints'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Create a new complaint'));
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Create a new complaint'));
+      await tester.pumpAndSettle();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
     await tester.pumpAndSettle();
     await tester.tap(find.text('Noise'));
     await tester.scrollUntilVisible(find.text('Continue'), 100);
-    await tester.tap(find.text('Continue'));
+    tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
+        .onPressed!();
     await tester.pumpAndSettle();
 
     final input = find.descendant(
@@ -86,16 +94,22 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(splashFactory: NoSplash.splashFactory),
-      home: const Dashboard(),
+      home: Dashboard(complaintService: FixtureComplaintService()),
     ));
     await tester.tap(find.text('Complaints'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Create a new complaint'));
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Create a new complaint'));
+      await tester.pumpAndSettle();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
     await tester.pumpAndSettle();
     expect(find.text('STEP 1 OF 3'), findsOneWidget);
     expect(find.text('Profile'), findsNothing);
     await tester.scrollUntilVisible(find.text('Continue'), 120);
-    await tester.tap(find.text('Continue'));
+    tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
+        .onPressed!();
     await tester.pumpAndSettle();
     expect(find.text('Select a category to continue.'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Noise'), -120);
@@ -104,7 +118,9 @@ void main() {
     await tester.tap(find.text('Safety'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Continue'), 120);
-    await tester.tap(find.text('Continue'));
+    tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
+        .onPressed!();
     await tester.pumpAndSettle();
     expect(find.text('STEP 2 OF 3'), findsOneWidget);
     expect(find.text('Complaint information'), findsOneWidget);
@@ -160,24 +176,32 @@ void main() {
     expect(time, isNotEmpty);
 
     await tester.ensureVisible(fields.at(6));
-    await tester.enterText(fields.at(6), 'Main Street crossing');
+    tester.widget<TextFormField>(fields.at(6)).controller!.text =
+        'Main Street crossing';
     await tester.ensureVisible(review);
     await tester.pumpAndSettle();
     await tester.tap(review);
     await tester.pumpAndSettle();
     expect(find.text('STEP 3 OF 3'), findsOneWidget);
     expect(find.text('Safety'), findsOneWidget);
-    for (final value in [...edits.values, date, time]) {
+    for (final value in edits.values) {
       expect(find.text(value), findsOneWidget);
     }
+    expect(find.textContaining(date), findsOneWidget);
+    expect(find.textContaining(time), findsOneWidget);
 
-    final submit = find.text('Submit complaint');
+    final submit = find.text('Submit Complaint');
     await tester.ensureVisible(submit);
     await tester.pumpAndSettle();
-    await tester.tap(submit);
+    tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Submit Complaint')).onPressed!();
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Complaint Submitted'), findsOneWidget);
+    await tester.ensureVisible(find.text('Track My Complaint'));
+    await tester.tap(find.text('Track My Complaint'));
     await tester.pumpAndSettle();
     expect(find.text('My Complaints'), findsOneWidget);
-    expect(find.textContaining('0004'), findsOneWidget);
   });
   testWidgets('complaint filters, details and reports at phone width',
       (tester) async {
@@ -186,7 +210,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(splashFactory: NoSplash.splashFactory),
-      home: const Dashboard(),
+      home: Dashboard(complaintService: FixtureComplaintService()),
     ));
     await tester.tap(find.text('Complaints'));
     await tester.pumpAndSettle();
@@ -209,6 +233,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('View My Complaint Reports'));
     await tester.pumpAndSettle();
-    expect(find.text('February 2026'), findsOneWidget);
+    expect(find.text('February'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
   });
 }

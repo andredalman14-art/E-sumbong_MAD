@@ -8,12 +8,14 @@ class _VerifyAccount extends StatefulWidget {
 }
 
 class _VerifyAccountState extends State<_VerifyAccount> {
-  final fullName = TextEditingController(text: 'Maria L. Santos');
-  final contact = TextEditingController(text: '09XX XXX XXXX');
+  final fullName =
+      TextEditingController(text: ResidentSession.instance.account.fullName);
+  final contact = TextEditingController(
+      text: ResidentSession.instance.account.mobileNumber);
   final address =
-      TextEditingController(text: '124 Mabini Street, Barangay Poblacion');
-  final length = TextEditingController(text: '8 years');
-  String purok = 'Purok 4';
+      TextEditingController(text: ResidentSession.instance.account.address);
+  final length = TextEditingController();
+  String purok = ResidentSession.instance.account.purok;
   String? documentType;
   bool uploaded = false;
   int step = 0;
@@ -33,8 +35,8 @@ class _VerifyAccountState extends State<_VerifyAccount> {
       return;
     }
     if (documentType == null || !uploaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_tr('selectDocumentType'))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_tr('selectDocumentType'))));
       return;
     }
     Navigator.push<void>(

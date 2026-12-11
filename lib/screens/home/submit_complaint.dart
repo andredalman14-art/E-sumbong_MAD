@@ -123,11 +123,10 @@ class _SubmitComplaint extends StatefulWidget {
 }
 
 enum _ComplaintField {
-  fullName('Full Name', initialValue: 'Maria L. Santos'),
-  contact('Contact Number', initialValue: '09XX XXX XXXX'),
-  address('Complete Address',
-      initialValue: '124 Mabini Street, Barangay Poblacion'),
-  purok('Purok / Location', initialValue: 'Purok 4'),
+  fullName('Full Name'),
+  contact('Contact Number'),
+  address('Complete Address'),
+  purok('Purok / Location'),
   date('Date of Incident'),
   time('Time of Incident'),
   location('Location of Incident', hint: 'Street, landmark, or area'),
@@ -137,20 +136,19 @@ enum _ComplaintField {
     hint: 'Describe what happened and any helpful details...',
   );
 
-  const _ComplaintField(this.label, {this.initialValue = '', this.hint});
+  const _ComplaintField(this.label, {this.hint});
 
   static const residentFields = [fullName, contact, address, purok];
 
   final String label;
-  final String initialValue;
   final String? hint;
 }
 
 class _SubmitComplaintState extends State<_SubmitComplaint> {
+  final _ownerId = ResidentSession.instance.userId;
   final _formKey = GlobalKey<FormState>();
   final _fields = {
-    for (final field in _ComplaintField.values)
-      field: TextEditingController(text: field.initialValue),
+    for (final field in _ComplaintField.values) field: TextEditingController(),
   };
   // Both steps edit the same description; submission never joins two versions.
   TextEditingController get _otherComplaint =>
@@ -170,6 +168,11 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   @override
   void initState() {
     super.initState();
+    final account = ResidentSession.instance.account;
+    _fields[_ComplaintField.fullName]!.text = account.fullName;
+    _fields[_ComplaintField.contact]!.text = account.mobileNumber;
+    _fields[_ComplaintField.address]!.text = account.address;
+    _fields[_ComplaintField.purok]!.text = account.purok;
     _restoreDraft();
   }
 
@@ -293,16 +296,22 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   }
 
   Future<File> _draftFile() async {
+    if (_ownerId == null || _ownerId != ResidentSession.instance.userId) {
+      throw const AuthException('Sign in to access your complaint draft.');
+    }
     final directory = await getApplicationDocumentsDirectory();
-    return File('${directory.path}/baryolink_complaint_draft.json');
+    return File(
+        '${directory.path}/${ResidentSession.draftFileName(_ownerId!)}');
   }
 
   Future<void> _restoreDraft() async {
+    if (_ownerId == null) return;
     final file = await _draftFile();
     if (!await file.exists()) return;
     try {
       final data =
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      if (!mounted || _ownerId != ResidentSession.instance.userId) return;
       final savedFields = data['fields'] as Map<String, dynamic>? ?? {};
       for (final field in _ComplaintField.values) {
         final value = savedFields[field.name];
@@ -414,7 +423,11 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
 
       // Save a private copy because picker files are temporary.
       final documents = await getApplicationDocumentsDirectory();
-      final storage = await Directory('${documents.path}/complaint_evidence')
+      if (_ownerId == null || _ownerId != ResidentSession.instance.userId) {
+        throw const AuthException('Sign in to attach evidence.');
+      }
+      final storage = await Directory(
+              '${documents.path}/complaint_evidence/${Uri.encodeComponent(_ownerId!)}')
           .create(recursive: true);
       final attachment = await storage.createTemp('attachment_');
       final name = Uri.file(file.path).pathSegments.last;

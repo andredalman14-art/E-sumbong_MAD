@@ -48,3 +48,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local Android/Firebase compiler and emulator state
+/android/.kotlin/
+/.firebase/

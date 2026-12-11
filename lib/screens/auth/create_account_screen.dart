@@ -20,7 +20,7 @@ import '../../widgets/success_dialog.dart';
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({
     super.key,
-    this.authService = const MockAuthService(),
+    this.authService = const ResidentAuthService(),
   });
 
   final AuthService authService;
@@ -118,29 +118,31 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     setState(() => _isLoading = true);
     try {
       await widget.authService.register(
-        firstName: _firstNameController.text.trim(),
-        lastName: _lastNameController.text.trim(),
-        mobileNumber:
-            Validators.normalizePhilippineMobile(_mobileController.text) ?? '',
-        address: _addressController.text.trim(),
-        password: _passwordController.text,
-      );
+          firstName: _firstNameController.text.trim(),
+          lastName: _lastNameController.text.trim(),
+          mobileNumber:
+              Validators.normalizePhilippineMobile(_mobileController.text)!,
+          address: _addressController.text.trim(),
+          password: _passwordController.text);
       if (!mounted) return;
       setState(() => _isLoading = false);
-      await SuccessDialog.show(
-        context,
-        title: 'Account Created Successfully!',
-        message: 'Your registration has been submitted successfully.',
-        buttonLabel: 'Back to Login',
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(); // back to the Login screen
+      await SuccessDialog.show(context,
+          title: 'Account Created Successfully!',
+          message: 'Your account is ready. Sign in to get started.',
+          buttonLabel: 'Back to Login');
+      if (mounted) Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message)),
       );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Could not create your account. Please try again.'),
+      ));
     }
   }
 

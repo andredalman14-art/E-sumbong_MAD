@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+    match /users/{uid} {
+      allow read: if owns(uid) || isAdmin();
+      allow create: if owns(uid) && request.resource.data.isVerified == false &&
+        request.resource.data.phoneVerified == false &&
+        request.resource.data.mobileNumber.matches('^[+]639[0-9]{9}$') &&
+        request.auth.token.email == request.resource.data.mobileNumber.replace('[+]', '') +
+          '@residents.e-sumbong.invalid';
+      allow update: if isAdmin() || (owns(uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'address', 'purok',
+          'profileImagePath'
+        ]));
+      allow delete: if isAdmin();
+
+      match /complaints/{complaintId} {
+        allow read: if owns(uid) || isAdmin();
+        allow create: if owns(uid) &&
+          request.resource.data.ownerId == uid &&
+          request.resource.data.referenceNumber == complaintId &&
+          request.resource.data.status == 'Under Review';
+        allow update, delete: if isAdmin();
+      }
+    }
+    // Old shared records have no trustworthy owner; residents cannot claim them.
+    match /complaints/{complaintId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

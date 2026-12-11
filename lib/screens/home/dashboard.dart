@@ -93,6 +93,9 @@ class _Ticket {
   final _IncidentLocation? location;
   final DateTime date;
   final _Status status;
+  // All category fields use a label; legacy description-bearing data stays intact.
+  String get displayCategory =>
+      ComplaintCategoryClassifier.resolve(category, description: description);
   String get month => const [
         'January',
         'February',
@@ -119,18 +122,11 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  final List<_Ticket> tickets = [
-    _Ticket('BC-2026-0001', 'Noise', DateTime(2026, 2, 8), _Status.review),
-    _Ticket('BC-2026-0002', 'Garbage / Cleanliness', DateTime(2026, 2, 14),
-        _Status.verify),
-    _Ticket('BC-2026-0003', 'Property Disputes', DateTime(2026, 2, 22),
-        _Status.resolved),
-    _Ticket('BC-2026-0004', 'Public Safety', DateTime(2026, 2, 28),
-        _Status.resolved),
-  ];
+  final List<_Ticket> tickets = [];
+  String? _ownerId = ResidentSession.instance.userId;
   int tab = 0;
   String filter = 'Total', query = '';
-  bool unread = true;
+  bool unread = false;
   bool tracking = false;
   bool loadingComplaints = true;
   late final ComplaintService _complaintService =
@@ -140,14 +136,45 @@ class _DashboardState extends State<Dashboard> {
   void initState() {
     super.initState();
     AppLanguageController.instance.load();
+    ResidentSession.instance.addListener(_sessionChanged);
     _loadComplaints();
   }
 
+  @override
+  void dispose() {
+    ResidentSession.instance.removeListener(_sessionChanged);
+    super.dispose();
+  }
+
+  void _sessionChanged() {
+    if (_ownerId == ResidentSession.instance.userId) {
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() {
+      _ownerId = ResidentSession.instance.userId;
+      tickets.clear();
+      unread = false;
+      tab = 0;
+      query = '';
+      filter = 'Total';
+    });
+    AppLanguageController.instance.load();
+    if (_ownerId != null) _loadComplaints();
+  }
+
+  Future<void> _signOut() async {
+    await const ResidentAuthService().signOut();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
+  }
+
   Future<void> _loadComplaints() async {
+    final ownerId = _ownerId;
     try {
       final records = await _complaintService.loadComplaints();
       final loaded = records.map(_ticketFromFirestore).toList();
-      if (!mounted) return;
+      if (!mounted || ownerId != _ownerId) return;
       setState(() {
         final existingIds = tickets.map((ticket) => ticket.id).toSet();
         tickets.insertAll(
@@ -155,7 +182,9 @@ class _DashboardState extends State<Dashboard> {
         loadingComplaints = false;
       });
     } catch (_) {
-      if (mounted) setState(() => loadingComplaints = false);
+      if (mounted && ownerId == _ownerId) {
+        setState(() => loadingComplaints = false);
+      }
     }
   }
 
@@ -259,15 +288,15 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> submitComplaint() async {
+    final ownerId = _ownerId;
     final draft = await Navigator.push<_ComplaintDraft>(
       context,
       MaterialPageRoute(builder: (_) => const _SubmitComplaint()),
     );
-    if (!mounted || draft == null) return;
+    if (!mounted || draft == null || ownerId != _ownerId) return;
     final now = DateTime.now();
-    final number = (tickets.length + 1).toString().padLeft(4, '0');
     final ticket = _Ticket(
-        'BC-${now.year}-$number',
+        ComplaintService.newReferenceNumber(now),
         draft.category,
         now,
         _Status.review,
@@ -316,6 +345,7 @@ class _DashboardState extends State<Dashboard> {
                 Text('Saved on this device, but could not sync to Firebase.')));
       }
     }
+    if (!mounted || ownerId != _ownerId) return;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -374,17 +404,16 @@ class _DashboardState extends State<Dashboard> {
       _VerifyAccount(onBack: () => setState(() => tab = 0));
 
   Widget profile() => _Profile(
-        account: MockAuthService.currentAccount,
+        account: ResidentSession.instance.account,
         onReports: reports,
         onAccountChanged: () => setState(() {}),
-        onSignOut: () => Navigator.pushNamedAndRemoveUntil(
-            context, AppRoutes.login, (_) => false),
+        onSignOut: _signOut,
       );
 
   Widget complaints() {
     final results = tickets.where((t) =>
         matches(t, filter) &&
-        '${t.id} ${t.category}'
+        '${t.id} ${t.displayCategory}'
             .toLowerCase()
             .contains(query.toLowerCase().trim()));
     return Column(children: [
@@ -444,7 +473,7 @@ class _DashboardState extends State<Dashboard> {
         for (final t in tickets)
           ListTile(
               leading: const Icon(Icons.notifications_outlined, color: _green),
-              title: Text('${t.category}: ${_statusLabel(t.status)}'),
+              title: Text('${t.displayCategory}: ${_statusLabel(t.status)}'),
               subtitle: Text(t.id),
               onTap: () => details(t))
       ];
@@ -466,8 +495,7 @@ class _DashboardState extends State<Dashboard> {
       ListTile(
           leading: const Icon(Icons.logout),
           title: const Text('Sign out'),
-          onTap: () => Navigator.pushNamedAndRemoveUntil(
-              context, AppRoutes.login, (_) => false))
+          onTap: _signOut)
     ];
   }
 
@@ -548,7 +576,7 @@ class _DashboardState extends State<Dashboard> {
                         ]),
                         const SizedBox(height: 36),
                         _label(
-                            'Hello, ${MockAuthService.currentAccount.firstName.isEmpty ? 'User' : MockAuthService.currentAccount.firstName}!',
+                            'Hello, ${ResidentSession.instance.account.firstName.isEmpty ? 'User' : ResidentSession.instance.account.firstName}!',
                             23,
                             color: Colors.white,
                             bold: true),
@@ -677,11 +705,7 @@ class _DashboardState extends State<Dashboard> {
               Expanded(child: _label(t.id, 10, color: _green, bold: true)),
               _badge(t.status)
             ]),
-            _label(
-                ComplaintCategoryClassifier.resolve(t.category,
-                    description: t.description),
-                14,
-                bold: true),
+            _label(t.displayCategory, 14, bold: true),
             const SizedBox(height: 11),
             Row(children: [
               _icon('a8f9d', 12, _muted),

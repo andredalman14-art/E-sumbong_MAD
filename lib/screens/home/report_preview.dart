@@ -71,9 +71,16 @@ class _ReportPreview extends StatelessWidget {
     final csv = rows.map((row) => row.map(_escapeCsv).join(',')).join('\n');
 
     try {
+      final uid = ResidentSession.instance.userId;
+      if (uid == null) {
+        throw const AuthException('Sign in to export your reports.');
+      }
       final directory = await getApplicationDocumentsDirectory();
+      final reports = await Directory(
+              '${directory.path}/reports/${Uri.encodeComponent(uid)}')
+          .create(recursive: true);
       final file = File(
-          '${directory.path}/e-sumbong-report-${selectedMonth.year}-${selectedMonth.month.toString().padLeft(2, '0')}.csv');
+          '${reports.path}/e-sumbong-report-${selectedMonth.year}-${selectedMonth.month.toString().padLeft(2, '0')}.csv');
       await file.writeAsString('\uFEFF$csv');
       if (!context.mounted) return;
       await Share.shareXFiles(

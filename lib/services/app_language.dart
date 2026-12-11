@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_service.dart';
 
 enum AppLanguage {
   tagalog('Tagalog'),
@@ -14,30 +15,36 @@ class AppLanguageController extends ChangeNotifier {
   AppLanguageController._();
 
   static final instance = AppLanguageController._();
-  static const _preferenceKey = 'app_language';
+  String _preferenceKey(String? uid) => 'app_language_${uid ?? 'signed_out'}';
 
   AppLanguage current = AppLanguage.english;
   bool _loaded = false;
+  String? _loadedForUser;
   AppLanguage? pending;
 
   Future<void> load() async {
-    if (_loaded) return;
+    final uid = ResidentSession.instance.userId;
+    if (_loaded && _loadedForUser == uid) return;
     final preferences = await SharedPreferences.getInstance();
-    final saved = preferences.getString(_preferenceKey);
+    final saved = preferences.getString(_preferenceKey(uid));
+    if (ResidentSession.instance.userId != uid) return;
     current = AppLanguage.values.firstWhere(
       (language) => language.name == saved,
       orElse: () => AppLanguage.english,
     );
     pending = null;
     _loaded = true;
+    _loadedForUser = uid;
     notifyListeners();
   }
 
   Future<void> setLanguage(AppLanguage language) async {
+    final uid = ResidentSession.instance.userId;
     pending = language;
     _loaded = true;
+    _loadedForUser = uid;
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_preferenceKey, language.name);
+    await preferences.setString(_preferenceKey(uid), language.name);
   }
 
   String text(String key) =>

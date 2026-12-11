@@ -39,7 +39,7 @@ class _ComplaintDetailsState extends State<_ComplaintDetails> {
                 : ticket.category.contains('Public')
                     ? 'Damaged streetlight near the covered court'
                     : 'very disturbing';
-    final values = <String>[ticket.category, description];
+    final values = <String>[ticket.displayCategory, description];
     values.add(update);
     if (ticket.location != null) values.add(ticket.location!.address);
     for (final answer in ticket.answers.entries) {
@@ -145,7 +145,8 @@ class _ComplaintDetailsState extends State<_ComplaintDetails> {
           const SizedBox(height: 9),
           Row(children: [
             Expanded(
-                child: _summaryValue(_tr('category'), _value(ticket.category))),
+                child: _summaryValue(
+                    _tr('category'), _value(ticket.displayCategory))),
             Expanded(
                 child: _summaryValue(_tr('submitted'), ticket.displayDate)),
           ]),

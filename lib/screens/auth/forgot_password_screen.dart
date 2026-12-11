@@ -13,7 +13,7 @@ import '../../widgets/success_dialog.dart';
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({
     super.key,
-    this.authService = const MockAuthService(),
+    this.authService = const ResidentAuthService(),
   });
 
   final AuthService authService;
@@ -58,8 +58,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await SuccessDialog.show(
         context,
         title: 'Reset Request Submitted',
-        message: 'Your password reset request has been simulated '
-            'successfully. No actual SMS has been sent.',
+        message: 'Contact the barangay office for password recovery assistance.',
         buttonLabel: 'Back to Login',
       );
       if (!mounted) return;
@@ -98,7 +97,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Enter the mobile number linked to your resident account. '
-                  "We'll simulate sending reset instructions.",
+                  'Contact the barangay office for password recovery.',
                   style: AppTextStyles.description,
                 ),
                 const SizedBox(height: 24),
@@ -113,15 +112,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
                 const SizedBox(height: 20),
                 PrimaryButton(
-                  label: 'Send Reset Instructions',
+                  label: 'Get recovery help',
                   isLoading: _isLoading,
                   onPressed: _submit,
                 ),
                 const SizedBox(height: 16),
                 const InformationContainer(
                   message:
-                      'This is a UI prototype. No actual SMS or reset link '
-                      'will be sent.',
+                      'For help resetting your password, contact the barangay office.',
                 ),
               ],
             ),

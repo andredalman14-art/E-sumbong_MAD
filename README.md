@@ -1,14 +1,56 @@
 # E-sumbong– Resident Authentication Screens (Flutter UI prototype)
 
-Login, Create Account and Forgot Password screens. Simulated only: no backend,
-no SMS/OTP, no stored passwords.
+Flutter resident portal with Firebase Authentication and account-scoped Firestore
+profiles and complaints. Each account uses `users/{uid}` and
+`users/{uid}/complaints/{referenceNumber}`. New accounts start with no complaints.
+
+## Registration and Firebase setup
+
+Registration uses a mobile number and password directly. After accepting the
+terms and pressing **Create Account**, the account is created and the user returns
+to Login. There is no SMS code, phone ownership verification, or SMS billing
+requirement. Firebase Email/Password Authentication remains enabled in project
+`baryolink-9d2ed`. Phone Authentication and the development test codes are disabled.
+
+A normalized Philippine mobile number maps to an internal
+`639...@residents.e-sumbong.invalid` login identifier. Firebase prevents duplicate
+identifiers, so the app cannot register the same number twice. This is not a real
+email address and does not prove ownership of the phone number. Names may repeat.
+Passwords are managed by Firebase Authentication and never stored in preferences.
+Password recovery currently directs users to the barangay office.
+
+Each account has its own `users/{uid}` profile and `users/{uid}/complaints` data.
+Profile caches, language settings, drafts, evidence folders and report exports are
+keyed by UID. New accounts start with no complaints. Profile creation rules match
+the phone-based login identifier and prevent residents from granting themselves
+phone/residency verification or admin status. Login phone numbers are read-only
+in profile editing so they stay consistent with the authentication identifier.
+
+To deploy ownership rules after changes, sign into the Firebase CLI and run:
+
+```powershell
+npx.cmd firebase-tools login
+npx.cmd firebase-tools deploy --only firestore:rules --project baryolink-9d2ed
+```
+
+Existing accounts and complaints are preserved. Unowned legacy root `complaints`
+records remain admin-only until an administrator verifies ownership for migration.
+Admin access requires a server-issued `admin` claim. Local attachment paths remain
+device-local; cloud media uploads are separate.
+
+## Validate account separation
+
+```powershell
+flutter test test/account_isolation_test.dart test/complaint_description_test.dart test/complaint_list_category_test.dart test/complaint_category_test.dart test/validators_test.dart
+npx.cmd firebase-tools emulators:exec --project demo-e-sumbong-isolation --only auth,firestore "node test/firestore_isolation_emulator.mjs"
+```
+
+The security test uses only local emulators and disposable test identities. It
+checks account switching, private reads and lists, forged writes, anonymous
+requests, verification/status tampering, and access to the legacy shared data.
 
 ## Set up
 ```bash
-flutter create --project-name baryolink_auth baryolink_auth
-cd baryolink_auth
-# copy lib/, assets/, test/validators_test.dart and pubspec.yaml from this zip over the new project
-rm test/widget_test.dart      # default counter test no longer applies
 flutter pub get
 flutter analyze
 flutter test
@@ -24,8 +66,7 @@ flutter run
 - `lib/core/constants/policy_content.dart` – placeholder Terms/Privacy text.
 
 ## Notes
-- google_fonts downloads the font at runtime. For release builds on Android add
-  `<uses-permission android:name="android.permission.INTERNET"/>` to
-  `android/app/src/main/AndroidManifest.xml`, or bundle the font files instead.
-- To connect a backend, implement `AuthService` (`lib/services/auth_service.dart`)
-  and pass it to the screens in place of `MockAuthService`.
+- google_fonts downloads the font at runtime. Internet access is declared for
+  Firebase and font loading; bundle fonts for offline release startup if needed.
+- `ResidentAuthService` implements the account boundary in
+  `lib/services/auth_service.dart`. Its Firebase dependencies can be injected for tests.

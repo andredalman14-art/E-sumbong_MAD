@@ -101,7 +101,7 @@ class _ComplaintCard extends StatelessWidget {
                       fontSize: 11,
                       fontWeight: FontWeight.w600))),
         ]),
-        _label(ticket.category, 16, bold: true),
+        _label(ticket.displayCategory, 16, bold: true),
         const Divider(color: Color(0xFFF0F2F4), height: 24, thickness: 1),
         Row(children: [
           _icon('complaints_calendar', 14, _muted),
