@@ -37,14 +37,14 @@ class _VerifyStatus extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 22),
-                  _label('REVIEW COMPLETE', 9, color: _green, bold: true),
+                  _label('REQUEST SUBMITTED', 9, color: _green, bold: true),
                   const SizedBox(height: 8),
-                  _label('Residency Verified!', 21, bold: true),
+                  _label('Pending Barangay Review', 21, bold: true),
                   const SizedBox(height: 8),
                   const SizedBox(
                     width: 290,
                     child: Text(
-                      'Your residency has been successfully verified. You can now access the Barangay Poblacion complaint reporting application.',
+                      'Your ID and residential information have been submitted. Barangay personnel will review your request to confirm your residency.',
                       textAlign: TextAlign.center,
                       style:
                           TextStyle(fontSize: 10, height: 1.4, color: _muted),
@@ -61,13 +61,13 @@ class _VerifyStatus extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        _softIcon(Icons.verified_user_outlined),
+                        _softIcon(Icons.hourglass_top),
                         const SizedBox(width: 9),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _label('Verified Resident', 10, bold: true),
+                              _label('Verification Pending', 10, bold: true),
                               const SizedBox(height: 3),
                               _label('Barangay Poblacion - Valencia City', 8,
                                   color: _muted),

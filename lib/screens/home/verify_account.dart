@@ -1,7 +1,10 @@
 part of 'dashboard.dart';
 
 class _VerifyAccount extends StatefulWidget {
-  const _VerifyAccount({required this.onBack});
+  const _VerifyAccount(
+      {required this.onBack, required this.service, this.pickImage});
+  final ResidencyVerificationService service;
+  final Future<XFile?> Function(ImageSource)? pickImage;
   final VoidCallback onBack;
   @override
   State<_VerifyAccount> createState() => _VerifyAccountState();
@@ -14,10 +17,9 @@ class _VerifyAccountState extends State<_VerifyAccount> {
       text: ResidentSession.instance.account.mobileNumber);
   final address =
       TextEditingController(text: ResidentSession.instance.account.address);
-  final length = TextEditingController();
-  String purok = ResidentSession.instance.account.purok;
   String? documentType;
-  bool uploaded = false;
+  ResidencyId? selectedId;
+  bool picking = false;
   int step = 0;
 
   @override
@@ -25,18 +27,26 @@ class _VerifyAccountState extends State<_VerifyAccount> {
     fullName.dispose();
     contact.dispose();
     address.dispose();
-    length.dispose();
     super.dispose();
   }
 
   void next() {
     if (step == 0) {
+      if (fullName.text.trim().isEmpty ||
+          Validators.mobile(contact.text) != null ||
+          Validators.address(address.text) != null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Enter your full name, valid contact number, and complete residential address.')));
+        return;
+      }
+      FocusScope.of(context).unfocus();
       setState(() => step = 1);
       return;
     }
-    if (documentType == null || !uploaded) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(_tr('selectDocumentType'))));
+    if (documentType == null || selectedId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Select an ID type and add a photo of your ID.')));
       return;
     }
     Navigator.push<void>(
@@ -47,8 +57,8 @@ class _VerifyAccountState extends State<_VerifyAccount> {
                   fullName: fullName.text,
                   contact: contact.text,
                   address: address.text,
-                  purok: purok,
-                  lengthOfResidence: length.text,
+                  id: selectedId!,
+                  service: widget.service,
                   onHome: widget.onBack,
                 )));
   }
@@ -61,9 +71,10 @@ class _VerifyAccountState extends State<_VerifyAccount> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (final type in [
                 'Barangay ID',
-                'Utility Bill',
-                'Lease Agreement',
-                'Certificate of Residency'
+                'National ID',
+                "Driver License",
+                'Voter ID',
+                'Other Government ID'
               ])
                 ListTile(
                     title: Text(type),
@@ -73,7 +84,56 @@ class _VerifyAccountState extends State<_VerifyAccount> {
                     onTap: () => Navigator.pop(context, type)),
               const SizedBox(height: 8),
             ])));
-    if (result != null) setState(() => documentType = result);
+    if (result != null && mounted) setState(() => documentType = result);
+  }
+
+  Future<void> selectId() async {
+    final source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Take ID Photo'),
+                  onTap: () => Navigator.pop(context, ImageSource.camera)),
+              ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Choose from Gallery'),
+                  onTap: () => Navigator.pop(context, ImageSource.gallery)),
+            ])));
+    if (source == null || !mounted) return;
+    setState(() => picking = true);
+    try {
+      final image = await (widget.pickImage?.call(source) ??
+          ImagePicker().pickImage(
+              source: source,
+              maxWidth: 1600,
+              maxHeight: 1600,
+              imageQuality: 75,
+              requestFullMetadata: false));
+      if (image == null) return;
+      final id = ResidencyId.fromBytes(image.name, await image.readAsBytes());
+      final codec = await ui.instantiateImageCodec(id.bytes);
+      try {
+        final frame = await codec.getNextFrame();
+        frame.image.dispose();
+      } finally {
+        codec.dispose();
+      }
+      if (mounted) setState(() => selectedId = id);
+    } on AuthException catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not open this photo. Allow camera/photo access and try a JPG or PNG image.')));
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
   }
 
   @override
@@ -112,7 +172,7 @@ class _VerifyAccountState extends State<_VerifyAccount> {
         Row(children: [
           _softIcon(Icons.person_outline),
           const SizedBox(width: 10),
-          _label(_tr('personalInformation'), 20, bold: true)
+          Expanded(child: _label(_tr('personalInformation'), 20, bold: true))
         ]),
         const SizedBox(height: 8),
         _hint(_tr('residentIntro')),
@@ -120,8 +180,6 @@ class _VerifyAccountState extends State<_VerifyAccount> {
         _field('Full Name', fullName),
         _field('Contact Number', contact),
         _field('Complete Residential Address', address),
-        _field('Purok', null, value: purok, dropdown: true),
-        _field('Length of Residence', length, optional: true),
         const SizedBox(height: 14),
         _info(_tr('accurateInfo')),
         const SizedBox(height: 14),
@@ -135,49 +193,55 @@ class _VerifyAccountState extends State<_VerifyAccount> {
         Row(children: [
           _softIcon(Icons.description_outlined),
           const SizedBox(width: 10),
-          _label(_tr('residencyDocument'), 20, bold: true)
+          Expanded(child: _label(_tr('residencyDocument'), 20, bold: true))
         ]),
         const SizedBox(height: 8),
         _hint(_tr('residentIntro')),
         const SizedBox(height: 18),
         _label(_tr('uploadProof'), 14, bold: true),
         const SizedBox(height: 4),
-        _hint(_tr('acceptedDocument')),
+        _hint(
+            'Select your ID type and upload a clear photo for barangay residency review.'),
         const SizedBox(height: 12),
         _field(_tr('documentType'), null,
             value: documentType ?? _tr('selectDocumentType'),
             dropdown: true,
             onTap: chooseDocument),
         const SizedBox(height: 12),
-        InkWell(
-            onTap: () => setState(() => uploaded = !uploaded),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-                height: 110,
-                decoration: BoxDecoration(
-                    color: const Color(0xFFFCF9FF),
-                    border: Border.all(color: const Color(0xFFE9D5FF)),
-                    borderRadius: BorderRadius.circular(14)),
-                child: Center(
-                    child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                      _softIcon(uploaded ? Icons.check : Icons.add, size: 30),
-                      const SizedBox(height: 5),
-                      _label(
-                          uploaded
-                              ? _tr('documentUploaded')
-                              : _tr('uploadDocument'),
-                          12,
-                          color: _green,
-                          bold: true),
-                      _label(_tr('tapSelectSample'), 10, color: _muted),
-                      _label(_tr('fileTypes'), 9, color: _muted),
-                    ])))),
+        if (selectedId != null) ...[
+          ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(selectedId!.bytes,
+                  height: 190,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Selected ID photo')),
+          const SizedBox(height: 8),
+          Text(selectedId!.name, style: const TextStyle(fontSize: 11)),
+          TextButton.icon(
+              onPressed:
+                  picking ? null : () => setState(() => selectedId = null),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Remove ID photo')),
+        ],
+        OutlinedButton.icon(
+            onPressed: picking ? null : selectId,
+            icon: picking
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.add_photo_alternate_outlined),
+            label:
+                Text(selectedId == null ? 'Add ID Photo' : 'Replace ID Photo')),
+        const SizedBox(height: 6),
+        _hint(
+            'Take a clear photo showing your name and residential address. JPG or PNG, up to 700 KB after resizing.'),
         const SizedBox(height: 14),
         _info(_tr('documentOnly')),
         const SizedBox(height: 18),
-        _primaryButton(_tr('continueReview'), next),
+        _primaryButton(_tr('continueReview'), () {
+          if (!picking) next();
+        }),
       ]);
 
   Widget _verificationStepper(int current) => Row(children: [

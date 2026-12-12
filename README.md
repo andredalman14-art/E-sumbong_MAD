@@ -70,3 +70,22 @@ flutter run
   Firebase and font loading; bundle fonts for offline release startup if needed.
 - `ResidentAuthService` implements the account boundary in
   `lib/services/auth_service.dart`. Its Firebase dependencies can be injected for tests.
+
+## Residency ID verification
+
+Verify Account collects full name, contact number and complete residential
+address, followed by an ID photo from the camera or gallery. Purok and length of
+residence are omitted from this flow. The selected photo is resized to a maximum
+of 1600 pixels, supports JPG/PNG and must be at most 700,000 bytes after resizing.
+
+Submitting saves the image as a Firestore Blob with the request details at
+`users/{uid}/verificationRequests/current`. The image is included in the private
+request rather than a public download URL. This size limit keeps the request
+within Firestore's document limit and avoids a separate cloud-storage dependency.
+
+Requests start as **Pending Review**. Only the owner and server-authorized admins
+can read them. Residents cannot approve requests or change their verified profile
+status. A pending request cannot be overwritten; a rejected request can be replaced
+with corrected information and a new image. Authorized barangay staff still need
+to review the ID/address and update verification through their admin system or
+Firebase console; this mobile change does not add an administrative review portal.

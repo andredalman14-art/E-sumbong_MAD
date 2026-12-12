@@ -15,7 +15,7 @@ async function identity(method, data) {
 }
 function fields(data) {
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [key,
-    typeof value === 'boolean' ? {booleanValue: value} : {stringValue: value}]));
+    typeof value === 'boolean' ? {booleanValue: value} : typeof value === 'object' ? value : {stringValue: value}]));
 }
 async function request(user, path, method = 'GET', data) {
   return fetch(`${database}/${path}`, {
@@ -62,3 +62,28 @@ const own = await request(returningAlice, `${alicePath}/complaints/BC-TEST`);
 await expectStatus(own, 200, 'Alice can sign back in and retrieve her own complaint');
 assert.equal((await own.json()).fields.description.stringValue, alice.localId);
 console.log('All account isolation security checks passed.');
+
+async function verification(user, path, overrides = {}) {
+  const data = {ownerId: user.localId, fullName: 'Test Resident', contact: '+639171234567',
+    address: '123 Sample Street', documentType: 'Barangay ID', fileName: 'id.png',
+    contentType: 'image/png', idImage: {bytesValue: Buffer.from('test-only-id-image').toString('base64')},
+    status: 'Pending Review', certified: true, ...overrides};
+  return fetch(`${database}:commit`, {method: 'POST',
+    headers: {'Content-Type': 'application/json', Authorization: `Bearer ${user.idToken}`},
+    body: JSON.stringify({writes: [{update: {name: `projects/${project}/databases/(default)/documents/${path}`, fields: fields(data)},
+      updateTransforms: [{fieldPath: 'submittedAt', setToServerValue: 'REQUEST_TIME'}]}]})});
+}
+const aliceVerification = `${alicePath}/verificationRequests/current`;
+const bobVerification = `${bobPath}/verificationRequests/current`;
+await expectStatus(await verification(alice, aliceVerification), 200, 'Alice can privately upload an ID for pending review');
+await expectStatus(await request(alice, aliceVerification), 200, 'Alice can read her own uploaded ID');
+await expectStatus(await request(bob, aliceVerification), 403, 'Bob cannot read Alice ID');
+await expectStatus(await request(bob, `${alicePath}/verificationRequests`), 403, 'Bob cannot list Alice verification documents');
+await expectStatus(await request(null, aliceVerification), 403, 'Anonymous users cannot read residency IDs');
+await expectStatus(await verification(bob, aliceVerification), 403, 'Bob cannot replace Alice ID');
+await expectStatus(await verification(alice, aliceVerification), 403, 'Pending submissions cannot be overwritten');
+await expectStatus(await verification(bob, bobVerification, {ownerId: alice.localId}), 403, 'Forged verification owner rejected');
+await expectStatus(await verification(bob, bobVerification, {status: 'Approved'}), 403, 'Residents cannot approve an ID submission');
+await expectStatus(await verification(bob, bobVerification, {contentType: 'application/pdf'}), 403, 'Unsupported ID content rejected');
+await expectStatus(await verification(bob, bobVerification, {idImage: {bytesValue: Buffer.alloc(700001).toString('base64')}}), 403, 'Oversized ID image rejected');
+console.log('All residency ID security checks passed.');

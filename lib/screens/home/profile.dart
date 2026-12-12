@@ -89,7 +89,7 @@ class _Profile extends StatelessWidget {
                   children: [
                 _label(account.fullName, 18, color: Colors.white, bold: true),
                 const SizedBox(height: 3),
-                _label('${account.purok} • Barangay Poblacion', 12,
+                _label('Barangay Poblacion', 12,
                     color: const Color(0xFFEDE9FE)),
                 const SizedBox(height: 7),
                 Container(
@@ -132,7 +132,6 @@ class _Profile extends StatelessWidget {
           _detail(Icons.phone_outlined, 'Contact Number', account.mobileNumber),
           _detail(
               Icons.location_on_outlined, 'Complete Address', account.address),
-          _detail(Icons.home_outlined, 'Purok', account.purok),
         ],
       );
 
@@ -311,7 +310,6 @@ class _EditProfileState extends State<_EditProfile> {
   late final TextEditingController lastName;
   late final TextEditingController mobileNumber;
   late final TextEditingController address;
-  late final TextEditingController purok;
   String? profileImagePath;
 
   @override
@@ -321,7 +319,6 @@ class _EditProfileState extends State<_EditProfile> {
     lastName = TextEditingController(text: widget.account.lastName);
     mobileNumber = TextEditingController(text: widget.account.mobileNumber);
     address = TextEditingController(text: widget.account.address);
-    purok = TextEditingController(text: widget.account.purok);
     profileImagePath = widget.account.profileImagePath;
   }
 
@@ -331,12 +328,11 @@ class _EditProfileState extends State<_EditProfile> {
     lastName.dispose();
     mobileNumber.dispose();
     address.dispose();
-    purok.dispose();
     super.dispose();
   }
 
   Future<void> save() async {
-    if ([firstName, lastName, mobileNumber, address, purok]
+    if ([firstName, lastName, mobileNumber, address]
         .any((field) => field.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Please complete all profile fields.')));
@@ -347,7 +343,7 @@ class _EditProfileState extends State<_EditProfile> {
       lastName: lastName.text.trim(),
       mobileNumber: mobileNumber.text.trim(),
       address: address.text.trim(),
-      purok: purok.text.trim(),
+      purok: widget.account.purok,
       isVerified: widget.account.isVerified,
       profileImagePath: profileImagePath,
     );
@@ -401,7 +397,6 @@ class _EditProfileState extends State<_EditProfile> {
                 keyboardType: TextInputType.phone, readOnly: true),
             _editField('Complete Address', address,
                 keyboardType: TextInputType.streetAddress),
-            _editField('Purok', purok),
             const SizedBox(height: 8),
             SizedBox(
               height: 46,

@@ -21,6 +21,40 @@ service cloud.firestore {
         ]));
       allow delete: if isAdmin();
 
+      match /verificationRequests/{requestId} {
+        function validRequest() {
+          return requestId == 'current' &&
+            request.resource.data.keys().hasOnly(['ownerId', 'fullName', 'contact',
+              'address', 'documentType', 'fileName', 'contentType', 'idImage',
+              'status', 'certified', 'submittedAt']) &&
+            request.resource.data.ownerId == uid &&
+            request.resource.data.status == 'Pending Review' &&
+            request.resource.data.certified == true &&
+            request.resource.data.submittedAt == request.time &&
+            request.resource.data.fullName is string &&
+            request.resource.data.fullName.size() > 0 &&
+            request.resource.data.fullName.size() <= 200 &&
+            request.resource.data.contact is string &&
+            request.resource.data.contact.matches('^[+]639[0-9]{9}$') &&
+            request.resource.data.address is string &&
+            request.resource.data.address.size() >= 5 &&
+            request.resource.data.address.size() <= 1000 &&
+            request.resource.data.documentType in ['Barangay ID', 'National ID',
+              'Driver License', 'Voter ID', 'Other Government ID'] &&
+            request.resource.data.fileName is string &&
+            request.resource.data.fileName.size() <= 255 &&
+            request.resource.data.contentType in ['image/jpeg', 'image/png'] &&
+            request.resource.data.idImage is bytes &&
+            request.resource.data.idImage.size() > 0 &&
+            request.resource.data.idImage.size() <= 700000;
+        }
+        allow read: if owns(uid) || isAdmin();
+        allow create: if owns(uid) && validRequest();
+        allow update: if isAdmin() || (owns(uid) &&
+          resource.data.status == 'Rejected' && validRequest());
+        allow delete: if isAdmin();
+      }
+
       match /complaints/{complaintId} {
         allow read: if owns(uid) || isAdmin();
         allow create: if owns(uid) &&

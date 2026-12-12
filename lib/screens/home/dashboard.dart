@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,8 @@ import 'package:video_player/video_player.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/routes/app_routes.dart';
 import '../../services/auth_service.dart';
+import '../../services/residency_verification_service.dart';
+import '../../core/utils/validators.dart';
 import '../../services/complaint_service.dart';
 import '../../services/complaint_category.dart';
 import '../../services/app_language.dart';
@@ -115,7 +118,13 @@ class _Ticket {
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, this.complaintService});
+  const Dashboard(
+      {super.key,
+      this.complaintService,
+      this.verificationService,
+      this.pickVerificationImage});
+  final ResidencyVerificationService? verificationService;
+  final Future<XFile?> Function(ImageSource)? pickVerificationImage;
   final ComplaintService? complaintService;
   @override
   State<Dashboard> createState() => _DashboardState();
@@ -400,8 +409,10 @@ class _DashboardState extends State<Dashboard> {
         onUnreadChanged: (value) => setState(() => unread = value),
       );
 
-  Widget verifyAccount() =>
-      _VerifyAccount(onBack: () => setState(() => tab = 0));
+  Widget verifyAccount() => _VerifyAccount(
+      onBack: () => setState(() => tab = 0),
+      service: widget.verificationService ?? ResidencyVerificationService(),
+      pickImage: widget.pickVerificationImage);
 
   Widget profile() => _Profile(
         account: ResidentSession.instance.account,
@@ -483,8 +494,8 @@ class _DashboardState extends State<Dashboard> {
         const ListTile(
             leading: Icon(Icons.badge_outlined, color: _green),
             title: Text('Account not verified'),
-            subtitle: Text(
-                'Identity verification is not connected in this prototype.'))
+            subtitle:
+                Text('Submit your ID in Verify Account for barangay review.'))
       ];
     }
     return [

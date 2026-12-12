@@ -6,10 +6,12 @@ class _VerifyReview extends StatefulWidget {
       required this.fullName,
       required this.contact,
       required this.address,
-      required this.purok,
-      required this.lengthOfResidence,
+      required this.id,
+      required this.service,
       required this.onHome});
-  final String document, fullName, contact, address, purok, lengthOfResidence;
+  final String document, fullName, contact, address;
+  final ResidencyId id;
+  final ResidencyVerificationService service;
   final VoidCallback onHome;
   @override
   State<_VerifyReview> createState() => _VerifyReviewState();
@@ -17,21 +19,44 @@ class _VerifyReview extends StatefulWidget {
 
 class _VerifyReviewState extends State<_VerifyReview> {
   bool certified = false;
-  void submit() {
+  bool submitting = false;
+  Future<void> submit() async {
+    if (submitting) return;
     if (!certified) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Please confirm that your information is accurate.')));
       return;
     }
-    Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _VerifyStatus(
-                document: widget.document,
-                onHome: () {
-                  Navigator.popUntil(context, (route) => route.isFirst);
-                  widget.onHome();
-                })));
+    setState(() => submitting = true);
+    try {
+      await widget.service.submit(
+          fullName: widget.fullName,
+          contact: widget.contact,
+          address: widget.address,
+          documentType: widget.document,
+          id: widget.id);
+      if (!mounted) return;
+      Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => _VerifyStatus(
+                  document: widget.document,
+                  onHome: () {
+                    Navigator.popUntil(context, (route) => route.isFirst);
+                    widget.onHome();
+                  })));
+    } on AuthException catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Could not submit your verification. Please try again.')));
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
   }
 
   @override
@@ -69,20 +94,22 @@ class _VerifyReviewState extends State<_VerifyReview> {
                 'Personal Information',
                 [
                   _row('Full Name', widget.fullName),
-                  _row('Contact Number', widget.contact),
-                  _row('Length of Residence', widget.lengthOfResidence)
+                  _row('Contact Number', widget.contact)
                 ],
+                edit: () => Navigator.pop(context)),
+            const SizedBox(height: 12),
+            _card('Residential Address',
+                [_row('Complete address', widget.address)],
                 edit: () => Navigator.pop(context)),
             const SizedBox(height: 12),
             _card(
-                'Residential Address',
+                'Residency ID',
                 [
-                  _row('Complete address', widget.address),
-                  _row('Purok', widget.purok)
+                  Image.memory(widget.id.bytes,
+                      height: 170, fit: BoxFit.contain),
+                  const SizedBox(height: 8),
+                  _documentRow()
                 ],
-                edit: () => Navigator.pop(context)),
-            const SizedBox(height: 12),
-            _card('Proof-of-Residency Document', [_documentRow()],
                 edit: () => Navigator.pop(context)),
             const SizedBox(height: 12),
             _certification(),
@@ -99,7 +126,9 @@ class _VerifyReviewState extends State<_VerifyReview> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(9)))),
             const SizedBox(height: 8),
-            _primaryButton('Submit for Verification', submit),
+            _primaryButton(
+                submitting ? 'Uploading ID...' : 'Submit for Verification',
+                submit),
           ]));
 
   Widget _verificationStepper(int current) => Row(children: [
@@ -153,7 +182,9 @@ class _VerifyReviewState extends State<_VerifyReview> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _label(widget.document, 10, bold: true),
-          _label('sample-residency-document.jpg', 8, color: _muted)
+          Text(widget.id.name,
+              style: const TextStyle(fontSize: 10, color: _muted),
+              overflow: TextOverflow.ellipsis)
         ])),
         const Icon(Icons.check, size: 16, color: _green)
       ]);
