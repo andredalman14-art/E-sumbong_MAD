@@ -1,5 +1,6 @@
+import '../../widgets/location_picker.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/constants/policy_content.dart';
@@ -220,6 +221,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                   hint: 'House no., street, and purok',
                   icon: Icons.location_on_outlined,
                   controller: _addressController,
+                  suffix: IconButton(icon: const Icon(Icons.map_outlined),
+                    onPressed: () async {
+                      final selected = await showDialog<IncidentLocation>(context: context,
+                        builder: (_) => LocationPicker(searchQuery: _addressController.text));
+                      if (mounted && selected != null) _addressController.text = selected.address;
+                    }),
                   focusNode: _addressFocus,
                   validator: Validators.address,
                   autovalidateMode: _autovalidate,

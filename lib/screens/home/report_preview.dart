@@ -55,7 +55,22 @@ class _ReportPreview extends StatelessWidget {
       };
 
   Future<void> _exportReport(BuildContext context) async {
+    final statusCounts = {
+      for (final status in _Status.values)
+        _statusLabel(status):
+            tickets.where((ticket) => ticket.status == status).length,
+    };
     final rows = <List<String>>[
+      [
+        'E-Sumbong Monthly Complaint Summary',
+        '$monthName ${selectedMonth.year}'
+      ],
+      [],
+      ['Summary', 'Count'],
+      ['Total complaints', '${tickets.length}'],
+      for (final entry in statusCounts.entries)
+        [entry.key, '${entry.value}'],
+      [],
       ['Reference Number', 'Category', 'Status', 'Description', 'Date'],
       for (final ticket in tickets)
         [
@@ -169,7 +184,7 @@ class _ReportPreview extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => _exportReport(context),
               icon: const Icon(Icons.download_outlined, size: 16),
-              label: const Text('Export as Excel'),
+              label: const Text('Export CSV for Excel'),
               style: FilledButton.styleFrom(
                 backgroundColor: _green,
                 foregroundColor: Colors.white,
@@ -328,7 +343,10 @@ class _ReportPreview extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 7),
-            Text(_description(ticket.category),
+            Text(
+                ticket.description.isEmpty
+                    ? 'No description provided'
+                    : ticket.description,
                 style:
                     const TextStyle(color: Color(0xFF60736A), fontSize: 8.5)),
             const Padding(
@@ -349,14 +367,6 @@ class _ReportPreview extends StatelessWidget {
         ),
       );
 
-  String _description(String category) => category.contains('Noise')
-      ? 'Loud music after quiet hours'
-      : category.contains('Garbage')
-          ? 'Uncollected waste along Mabini Street'
-          : category.contains('Property')
-              ? 'Boundary concern with adjacent property'
-              : 'Damaged streetlight near the covered court';
-
   Widget _infoNotice() => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
@@ -368,7 +378,7 @@ class _ReportPreview extends StatelessWidget {
           SizedBox(width: 8),
           Expanded(
               child: Text(
-                  'Your Excel file includes formatted headings, aligned columns, filters, case statuses, dates, remarks, and a monthly summary.',
+                  'Export creates a spreadsheet-compatible CSV with each case’s actual details and a summary of complaint statuses.',
                   style: TextStyle(color: _muted, fontSize: 8, height: 1.45))),
         ]),
       );

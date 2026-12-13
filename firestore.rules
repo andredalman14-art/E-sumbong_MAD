@@ -5,7 +5,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
     function isAdmin() {
-      return request.auth != null && request.auth.token.admin == true;
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'esumbong-firestore@personnel.e-sumbong.invalid'
+      );
     }
     match /users/{uid} {
       allow read: if owns(uid) || isAdmin();
@@ -56,16 +59,123 @@ service cloud.firestore {
       }
 
       match /complaints/{complaintId} {
+        function validResidentMessage(message) {
+          return message is map &&
+            message.keys().hasAll(['id', 'text', 'role', 'date']) &&
+            message.keys().hasOnly(['id', 'text', 'role', 'date']) &&
+            message.id is string && message.id.size() > 0 &&
+            message.id.size() <= 100 &&
+            message.text is string && message.text.size() > 0 &&
+            message.text.size() <= 2000 &&
+            message.role == 'resident' &&
+            message.date is string && message.date.size() > 0 &&
+            message.date.size() <= 40;
+        }
+        function canAppendResidentMessage() {
+          let existing = 'residentMessages' in resource.data
+            ? resource.data.residentMessages
+            : [];
+          let updated = request.resource.data.residentMessages;
+          return owns(uid) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['residentMessages']) &&
+            updated is list &&
+            updated.size() <= 200 &&
+            updated.size() == existing.size() + 1 &&
+            updated.hasAll(existing) &&
+            validResidentMessage(updated[updated.size() - 1]);
+        }
+        function validResidentRequest(requestData) {
+          return requestData is map &&
+            requestData.keys().hasAll(['id', 'type', 'reason', 'status', 'date']) &&
+            requestData.keys().hasOnly(['id', 'type', 'reason', 'status', 'date']) &&
+            requestData.id is string && requestData.id.size() > 0 &&
+            requestData.id.size() <= 100 &&
+            requestData.type in ['Follow-up', 'Withdrawal', 'Mediation', 'Reopen'] &&
+            (requestData.type != 'Reopen' || resource.data.status == 'Resolved') &&
+            requestData.reason is string && requestData.reason.size() > 0 &&
+            requestData.reason.size() <= 2000 &&
+            requestData.status == 'Pending' &&
+            requestData.date is string && requestData.date.size() > 0 &&
+            requestData.date.size() <= 40;
+        }
+        function canAppendResidentRequest() {
+          let existing = 'residentRequests' in resource.data
+            ? resource.data.residentRequests
+            : [];
+          let updated = request.resource.data.residentRequests;
+          return owns(uid) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['residentRequests']) &&
+            updated is list &&
+            updated.size() <= 100 &&
+            updated.size() == existing.size() + 1 &&
+            updated.hasAll(existing) &&
+            validResidentRequest(updated[updated.size() - 1]);
+        }
+        function canCompleteOwnTask() {
+          let existing = 'completedTaskIds' in resource.data
+            ? resource.data.completedTaskIds
+            : [];
+          return owns(uid) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['completedTaskIds']) &&
+            request.resource.data.completedTaskIds is list &&
+            request.resource.data.completedTaskIds.size() <= 100 &&
+            request.resource.data.completedTaskIds.size() <= existing.size() + 1 &&
+            request.resource.data.completedTaskIds.hasAll(existing);
+        }
         allow read: if owns(uid) || isAdmin();
         allow create: if owns(uid) &&
           request.resource.data.ownerId == uid &&
           request.resource.data.referenceNumber == complaintId &&
           request.resource.data.status == 'Under Review';
-        allow update, delete: if isAdmin();
+        allow update: if isAdmin() || canCompleteOwnTask() ||
+          canAppendResidentMessage() || canAppendResidentRequest();
+        allow delete: if isAdmin();
       }
     }
+    match /communityComplaints/{postId} {
+      function signedIn() { return request.auth != null; }
+      function supporterPath() {
+        return /databases/$(database)/documents/communityComplaints/$(postId)/supporters/$(request.auth.uid);
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid &&
+        postId == request.auth.uid + '_' + request.resource.data.complaintId &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/complaints/$(request.resource.data.complaintId)) &&
+        request.resource.data.keys().hasOnly(['ownerId','complaintId','title','description','area','latitude','longitude','petitionCount','createdAt']) &&
+        request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100 &&
+        request.resource.data.description is string && request.resource.data.description.size() > 0 && request.resource.data.description.size() <= 1000 &&
+        request.resource.data.area == 'Nearby area' &&
+        request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90 &&
+        request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180 &&
+        request.resource.data.petitionCount == 0 && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['petitionCount']) &&
+        request.resource.data.petitionCount == resource.data.petitionCount + 1 &&
+        !exists(supporterPath()) && existsAfter(supporterPath());
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      match /supporters/{uid} {
+        allow read: if owns(uid);
+        allow create: if owns(uid) && request.resource.data.keys().hasOnly(['createdAt']) &&
+          request.resource.data.createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/communityComplaints/$(postId)).data.petitionCount ==
+          get(/databases/$(database)/documents/communityComplaints/$(postId)).data.petitionCount + 1;
+      }
+    }
+
     // Old shared records have no trustworthy owner; residents cannot claim them.
     match /complaints/{complaintId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Collection-group queries require a recursive wildcard match in Rules v2.
+    // This grants those queries only to the admin/service integration identity.
+    match /{path=**}/complaints/{complaintId} {
+      allow read, write: if isAdmin();
+    }
+    match /{path=**}/verificationRequests/{requestId} {
       allow read, write: if isAdmin();
     }
   }

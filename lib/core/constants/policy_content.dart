@@ -7,13 +7,13 @@ class PolicySection {
   final String body;
 }
 
-/// PLACEHOLDER content for the prototype only. Replace with the official
-/// text supplied by the barangay before any real use.
+/// Draft policy copy. Barangay legal and privacy reviewers must approve it
+/// before the app is used with residents.
 class PolicyContent {
   PolicyContent._();
 
   static const String placeholderNotice =
-      'Prototype placeholder text. This is not an official policy.';
+      'Draft policy text. Please confirm the official terms and privacy details with the barangay.';
 
   static String title(PolicyType type) {
     switch (type) {

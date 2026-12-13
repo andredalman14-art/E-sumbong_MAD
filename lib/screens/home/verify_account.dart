@@ -123,14 +123,16 @@ class _VerifyAccountState extends State<_VerifyAccount> {
       }
       if (mounted) setState(() => selectedId = id);
     } on AuthException catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text(
                 'Could not open this photo. Allow camera/photo access and try a JPG or PNG image.')));
+      }
     } finally {
       if (mounted) setState(() => picking = false);
     }
@@ -179,6 +181,12 @@ class _VerifyAccountState extends State<_VerifyAccount> {
         const SizedBox(height: 18),
         _field('Full Name', fullName),
         _field('Contact Number', contact),
+        TextButton.icon(icon: const Icon(Icons.map_outlined), label: const Text('Choose residential address on map'),
+          onPressed: () async {
+            final selected = await showDialog<IncidentLocation>(context: context,
+              builder: (_) => LocationPicker(searchQuery: address.text));
+            if (mounted && selected != null) address.text = selected.address;
+          }),
         _field('Complete Residential Address', address),
         const SizedBox(height: 14),
         _info(_tr('accurateInfo')),

@@ -65,6 +65,10 @@ class ResidentSession extends ChangeNotifier {
   static String profileCacheKey(String uid) => 'resident_account_$uid';
   static String draftFileName(String uid) =>
       'baryolink_complaint_draft_${Uri.encodeComponent(uid)}.json';
+  static String notificationSettingsKey(String uid) =>
+      'resident_notifications_${Uri.encodeComponent(uid)}';
+  static String readNotificationsKey(String uid) =>
+      'resident_read_notifications_${Uri.encodeComponent(uid)}';
 }
 
 abstract class AuthService {

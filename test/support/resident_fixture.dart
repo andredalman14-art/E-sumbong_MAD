@@ -69,6 +69,10 @@ class FixtureComplaintService extends ComplaintService {
         {'id': 'BC-2026-0004', 'category': 'Safety', 'status': 'Resolved'},
       ];
   @override
+  Stream<List<Map<String, dynamic>>> watchComplaints() =>
+      Stream.fromFuture(loadComplaints());
+
+  @override
   Future<void> saveComplaint(
       {required String id,
       required String category,

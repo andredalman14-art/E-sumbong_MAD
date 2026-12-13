@@ -7,7 +7,7 @@ import 'package:baryolink_auth/services/complaint_service.dart';
 import 'package:baryolink_auth/services/app_language.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -47,6 +47,9 @@ class _DelayedComplaints extends ComplaintService {
   @override
   Future<List<Map<String, dynamic>>> loadComplaints() =>
       (requests[ResidentSession.instance.userId] = Completer()).future;
+
+  @override
+  Stream<List<Map<String, dynamic>>> watchComplaints() => const Stream.empty();
 }
 
 void main() {

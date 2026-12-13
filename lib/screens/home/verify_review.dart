@@ -46,14 +46,16 @@ class _VerifyReviewState extends State<_VerifyReview> {
                     widget.onHome();
                   })));
     } on AuthException catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content:
                 Text('Could not submit your verification. Please try again.')));
+      }
     } finally {
       if (mounted) setState(() => submitting = false);
     }

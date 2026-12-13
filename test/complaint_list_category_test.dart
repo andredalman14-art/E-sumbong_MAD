@@ -1,6 +1,6 @@
 import 'package:baryolink_auth/screens/home/dashboard.dart';
 import 'package:baryolink_auth/services/complaint_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _LegacyComplaints extends ComplaintService {
@@ -17,6 +17,10 @@ class _LegacyComplaints extends ComplaintService {
           'description': 'I need help with a residency certificate.',
         },
       ];
+
+  @override
+  Stream<List<Map<String, dynamic>>> watchComplaints() =>
+      Stream.fromFuture(loadComplaints());
 }
 
 void main() {

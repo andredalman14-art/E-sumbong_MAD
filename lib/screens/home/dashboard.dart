@@ -1,8 +1,11 @@
+import 'nearby_complaints.dart';
+import '../../widgets/location_picker.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,7 +15,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
-
+import 'package:just_audio/just_audio.dart';
+import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import '../../core/constants/app_strings.dart';
 import '../../core/routes/app_routes.dart';
 import '../../services/auth_service.dart';
@@ -21,6 +30,7 @@ import '../../core/utils/validators.dart';
 import '../../services/complaint_service.dart';
 import '../../services/complaint_category.dart';
 import '../../services/app_language.dart';
+import '../../services/guided_assistant_ai.dart';
 import '../../services/translation_service.dart';
 
 part 'my_complaints.dart';
@@ -58,6 +68,37 @@ String _statusLabel(_Status status) => switch (status) {
       _Status.resolved => _tr('resolved'),
     };
 
+Future<String?> _speechLocaleForAppLanguage(
+    stt.SpeechToText speech) async {
+  await AppLanguageController.instance.load();
+  final installed = await speech.locales();
+  final prefixes = switch (AppLanguageController.instance.current) {
+    AppLanguage.english => ['en'],
+    AppLanguage.tagalog => ['fil', 'tl'],
+    AppLanguage.cebuano => ['ceb'],
+  };
+  for (final prefix in prefixes) {
+    for (final locale in installed) {
+      if (locale.localeId.toLowerCase().startsWith(prefix)) {
+        return locale.localeId;
+      }
+    }
+  }
+  return null;
+}
+
+void _showSpeechFallbackNotice(
+  BuildContext context,
+  String? localeId,
+  bool alreadyShown,
+  VoidCallback markShown,
+) {
+  if (localeId != null || alreadyShown) return;
+  markShown();
+  ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_tr('speechLanguageFallback'))));
+}
+
 Widget _icon(String asset, double size, Color color) => SvgPicture.asset(
       'assets/icons/$asset.svg',
       width: size,
@@ -93,7 +134,7 @@ class _Ticket {
   final String id, category, description;
   final List<_Evidence> evidence;
   final Map<String, String> answers;
-  final _IncidentLocation? location;
+  final IncidentLocation? location;
   final DateTime date;
   final _Status status;
   // All category fields use a label; legacy description-bearing data stays intact.
@@ -135,9 +176,12 @@ class _DashboardState extends State<Dashboard> {
   String? _ownerId = ResidentSession.instance.userId;
   int tab = 0;
   String filter = 'Total', query = '';
-  bool unread = false;
+  int unreadCount = 0;
   bool tracking = false;
   bool loadingComplaints = true;
+  StreamSubscription<List<Map<String, dynamic>>>? _complaintSubscription;
+  StreamSubscription<String?>? _verificationSubscription;
+  String? _verificationStatus;
   late final ComplaintService _complaintService =
       widget.complaintService ?? ComplaintService();
 
@@ -147,11 +191,14 @@ class _DashboardState extends State<Dashboard> {
     AppLanguageController.instance.load();
     ResidentSession.instance.addListener(_sessionChanged);
     _loadComplaints();
+    _watchVerificationStatus();
   }
 
   @override
   void dispose() {
     ResidentSession.instance.removeListener(_sessionChanged);
+    _complaintSubscription?.cancel();
+    _verificationSubscription?.cancel();
     super.dispose();
   }
 
@@ -163,13 +210,55 @@ class _DashboardState extends State<Dashboard> {
     setState(() {
       _ownerId = ResidentSession.instance.userId;
       tickets.clear();
-      unread = false;
+      unreadCount = 0;
+      _verificationStatus = null;
       tab = 0;
       query = '';
       filter = 'Total';
     });
+    _complaintSubscription?.cancel();
+    _complaintSubscription = null;
+    _verificationSubscription?.cancel();
+    _verificationSubscription = null;
     AppLanguageController.instance.load();
-    if (_ownerId != null) _loadComplaints();
+    if (_ownerId != null) {
+      _loadComplaints();
+      _watchVerificationStatus();
+    }
+  }
+
+  void _watchVerificationStatus() {
+    final ownerId = _ownerId;
+    if (ownerId == null) return;
+    _verificationSubscription?.cancel();
+    _verificationSubscription = (widget.verificationService ??
+            ResidencyVerificationService())
+        .watchStatus(ownerId)
+        .listen((status) {
+      if (!mounted || ownerId != _ownerId) return;
+      setState(() => _verificationStatus = status);
+      _refreshUnreadCount();
+    }, onError: (_) {
+      if (mounted && ownerId == _ownerId) {
+        setState(() => _verificationStatus = null);
+      }
+    });
+  }
+
+  Future<void> _refreshUnreadCount() async {
+    final uid = _ownerId;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted || uid != _ownerId) return;
+    final read = (preferences.getStringList(ResidentSession.readNotificationsKey(uid)) ?? const <String>[]).toSet();
+    final settings = preferences.getStringList(ResidentSession.notificationSettingsKey(uid));
+    final ids = <String>{
+      if (settings == null || settings.length != 4 || settings[0] == '1')
+        for (final ticket in tickets) 'complaint-${ticket.id}-${ticket.status.name}',
+      if (_verificationStatus != null && (settings == null || settings.length != 4 || settings[1] == '1'))
+        'verification-$_verificationStatus',
+    };
+    setState(() => unreadCount = ids.difference(read).length);
   }
 
   Future<void> _signOut() async {
@@ -180,6 +269,24 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> _loadComplaints() async {
     final ownerId = _ownerId;
+    await _complaintSubscription?.cancel();
+    _complaintSubscription = _complaintService.watchComplaints().listen(
+      (records) {
+        if (!mounted || ownerId != _ownerId) return;
+        setState(() {
+          tickets
+            ..clear()
+            ..addAll(records.map(_ticketFromFirestore));
+          _refreshUnreadCount();
+          loadingComplaints = false;
+        });
+      },
+      onError: (_) {
+        if (mounted && ownerId == _ownerId) {
+          setState(() => loadingComplaints = false);
+        }
+      },
+    );
     try {
       final records = await _complaintService.loadComplaints();
       final loaded = records.map(_ticketFromFirestore).toList();
@@ -212,7 +319,7 @@ class _DashboardState extends State<Dashboard> {
         .toList();
     final coordinates =
         incident['latitude'] is num && incident['longitude'] is num
-            ? _IncidentLocation(
+            ? IncidentLocation(
                 address: incident['location']?.toString() ?? '',
                 latitude: (incident['latitude'] as num).toDouble(),
                 longitude: (incident['longitude'] as num).toDouble(),
@@ -302,21 +409,18 @@ class _DashboardState extends State<Dashboard> {
       context,
       MaterialPageRoute(builder: (_) => const _SubmitComplaint()),
     );
-    if (!mounted || draft == null || ownerId != _ownerId) return;
-    final now = DateTime.now();
+    if (!mounted || draft == null || ownerId == null || ownerId != _ownerId) {
+      return;
+    }
     final ticket = _Ticket(
-        ComplaintService.newReferenceNumber(now),
+        draft.referenceNumber,
         draft.category,
-        now,
+        draft.submittedAt,
         _Status.review,
         draft.description,
         draft.evidence,
         draft.answers,
         draft.location);
-    setState(() {
-      tickets.insert(0, ticket);
-      unread = true;
-    });
     try {
       await _complaintService.saveComplaint(
         id: ticket.id,
@@ -345,16 +449,27 @@ class _DashboardState extends State<Dashboard> {
                 'latitude': draft.location!.latitude,
                 'longitude': draft.location!.longitude,
               },
-      );
+      ).timeout(const Duration(seconds: 20));
+      try {
+        await _deleteComplaintDraft(ownerId);
+      } catch (error) {
+        debugPrint('Submitted complaint draft cleanup failed: $error');
+      }
     } catch (error) {
       debugPrint('Firestore complaint sync failed: $error');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content:
-                Text('Saved on this device, but could not sync to Firebase.')));
+          content: Text(
+              'Submission is still waiting for Firebase. Your draft and reference number are saved on this device. Reopen Submit Complaint when connected to retry safely.'),
+        ));
       }
+      return;
     }
     if (!mounted || ownerId != _ownerId) return;
+    setState(() {
+      tickets.insert(0, ticket);
+      unreadCount += 1;
+    });
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -405,8 +520,9 @@ class _DashboardState extends State<Dashboard> {
   Widget notifications() => _Notifications(
         tickets: tickets,
         onDetails: details,
-        hasUnread: unread,
-        onUnreadChanged: (value) => setState(() => unread = value),
+        verificationStatus: _verificationStatus,
+        onUnreadChanged: (value) => setState(() => unreadCount = value),
+        onVerification: () => setState(() => tab = 2),
       );
 
   Widget verifyAccount() => _VerifyAccount(
@@ -580,14 +696,10 @@ class _DashboardState extends State<Dashboard> {
                                       alignment: Alignment.center,
                                       children: [
                                         _icon('64f7b', 18, Colors.white),
-                                        if (unread)
-                                          const Positioned(
-                                              right: 8,
-                                              top: 7,
-                                              child: CircleAvatar(
-                                                  radius: 3,
-                                                  backgroundColor:
-                                                      Color(0xFFF7B648))),
+                                        if (unreadCount > 0)
+                                          Positioned(right: 0, top: 0,
+                                            child: Badge.count(count: unreadCount,
+                                              backgroundColor: Colors.red)),
                                       ]))),
                         ]),
                         const SizedBox(height: 36),
@@ -661,6 +773,9 @@ class _DashboardState extends State<Dashboard> {
               ],
             ]),
             const SizedBox(height: 21),
+            TextButton.icon(onPressed: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const NearbyComplaints())),
+              icon: const Icon(Icons.near_me_outlined), label: const Text('Nearby complaints and petitions')),
             _label(_tr('recentComplaints'), 16, bold: true),
             const SizedBox(height: 12),
             for (final t in tickets.take(3)) ticketCard(t),

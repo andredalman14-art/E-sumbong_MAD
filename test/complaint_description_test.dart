@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:baryolink_auth/screens/home/dashboard.dart';
 import 'package:baryolink_auth/services/complaint_service.dart';
 import 'package:baryolink_auth/services/auth_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +20,10 @@ class CapturingComplaintService extends ComplaintService {
   String? savedCategory;
   @override
   Future<List<Map<String, dynamic>>> loadComplaints() async => [];
+
+  @override
+  Stream<List<Map<String, dynamic>>> watchComplaints() => const Stream.empty();
+
   @override
   Future<void> saveComplaint(
       {required String id,

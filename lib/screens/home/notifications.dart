@@ -8,6 +8,7 @@ class _Notice {
     required this.time,
     required this.icon,
     this.ticketId,
+    this.verification = false,
   });
 
   final String id;
@@ -16,6 +17,7 @@ class _Notice {
   final String time;
   final IconData icon;
   final String? ticketId;
+  final bool verification;
   final bool blue = false;
 }
 
@@ -23,14 +25,16 @@ class _Notifications extends StatefulWidget {
   const _Notifications({
     required this.tickets,
     required this.onDetails,
-    required this.hasUnread,
     required this.onUnreadChanged,
+    required this.verificationStatus,
+    required this.onVerification,
   });
 
   final List<_Ticket> tickets;
   final ValueChanged<_Ticket> onDetails;
-  final bool hasUnread;
-  final ValueChanged<bool> onUnreadChanged;
+  final ValueChanged<int> onUnreadChanged;
+  final String? verificationStatus;
+  final VoidCallback onVerification;
 
   @override
   State<_Notifications> createState() => _NotificationsState();
@@ -38,27 +42,96 @@ class _Notifications extends StatefulWidget {
 
 class _NotificationsState extends State<_Notifications> {
   final Set<String> read = {};
+  bool _complaintUpdates = true;
+  bool _verificationUpdates = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRead();
+  }
+
+  Future<void> _loadRead() async {
+    final uid = ResidentSession.instance.userId;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted || uid != ResidentSession.instance.userId) return;
+    final settings = preferences
+        .getStringList(ResidentSession.notificationSettingsKey(uid));
+    setState(() {
+      read.addAll(preferences
+              .getStringList(ResidentSession.readNotificationsKey(uid)) ??
+          const []);
+      if (settings != null && settings.length == 4) {
+        _complaintUpdates = settings[0] == '1';
+        _verificationUpdates = settings[1] == '1';
+      }
+    });
+    widget.onUnreadChanged(notices.where((item) => !read.contains(item.id)).length);
+  }
+
+  @override
+  void didUpdateWidget(covariant _Notifications oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tickets != widget.tickets ||
+        oldWidget.verificationStatus != widget.verificationStatus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          widget.onUnreadChanged(notices.where((item) => !read.contains(item.id)).length);
+        }
+      });
+    }
+  }
+
+  Future<void> _saveRead() async {
+    final uid = ResidentSession.instance.userId;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (uid == ResidentSession.instance.userId) {
+      await preferences.setStringList(
+          ResidentSession.readNotificationsKey(uid), read.toList());
+    }
+  }
 
   List<_Notice> get notices => [
-        for (final ticket in widget.tickets)
+        if (_complaintUpdates)
+          for (final ticket in widget.tickets)
           _Notice(
-            id: ticket.id,
-            title: _tr('complaintReceived'),
+            id: 'complaint-${ticket.id}-${ticket.status.name}',
+            title: _tr('statusUpdated'),
             body: '${ticket.displayCategory} · ${_statusLabel(ticket.status)}',
             time: ticket.displayDate,
             icon: Icons.notifications_none,
             ticketId: ticket.id,
           ),
+        if (_verificationUpdates && widget.verificationStatus != null)
+          _Notice(
+            id: 'verification-${widget.verificationStatus}',
+            title: _tr('verificationUpdate'),
+            body: _verificationLabel(widget.verificationStatus!),
+            time: '',
+            icon: Icons.verified_user_outlined,
+            verification: true,
+          ),
       ];
+
+  String _verificationLabel(String status) => switch (status.toLowerCase()) {
+        'pending review' => _tr('verificationPending'),
+        'approved' => _tr('verificationApproved'),
+        'rejected' => _tr('verificationRejected'),
+        _ => status,
+      };
   void markAllRead() {
     setState(() => read.addAll(notices.map((notice) => notice.id)));
-    widget.onUnreadChanged(false);
+    _saveRead();
+    widget.onUnreadChanged(0);
   }
 
   void openNotice(_Notice notice) {
     if (!read.contains(notice.id)) {
       setState(() => read.add(notice.id));
-      widget.onUnreadChanged(notices.any((item) => !read.contains(item.id)));
+      _saveRead();
+      widget.onUnreadChanged(notices.where((item) => !read.contains(item.id)).length);
     }
 
     if (notice.ticketId != null) {
@@ -67,6 +140,11 @@ class _NotificationsState extends State<_Notifications> {
             orElse: () => null,
           );
       if (ticket != null) widget.onDetails(ticket);
+      return;
+    }
+
+    if (notice.verification) {
+      widget.onVerification();
       return;
     }
 
@@ -113,12 +191,19 @@ class _NotificationsState extends State<_Notifications> {
           ),
         ),
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-            itemCount: notices.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (_, index) => _noticeCard(notices[index]),
-          ),
+          child: notices.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: _label(_tr('noNotifications'), 12, color: _muted),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+                  itemCount: notices.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, index) => _noticeCard(notices[index]),
+                ),
         ),
       ]);
 
@@ -161,13 +246,15 @@ class _NotificationsState extends State<_Notifications> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 9, height: 1.35, color: Color(0xFF5A626A))),
-                  const SizedBox(height: 4),
-                  _label(notice.time, 8, color: const Color(0xFF9AA2AC)),
+                  if (notice.time.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    _label(notice.time, 8, color: const Color(0xFF9AA2AC)),
+                  ],
                 ])),
             if (!isRead)
               const Padding(
                   padding: EdgeInsets.only(top: 1, left: 4),
-                  child: CircleAvatar(radius: 3, backgroundColor: _green)),
+                  child: CircleAvatar(radius: 3, backgroundColor: Colors.red)),
           ]),
         ),
       ),

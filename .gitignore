@@ -35,6 +35,10 @@ migrate_working_dir/
 /build.previous-*/
 /coverage/
 
+# Local reference material and the separately maintained personnel app
+/requirements-page-*.png
+/E-sumbong-Personnel/
+
 # Symbolication related
 app.*.symbols
 
@@ -52,3 +56,12 @@ app.*.map.json
 # Local Android/Firebase compiler and emulator state
 /android/.kotlin/
 /.firebase/
+
+# Machine-specific configuration and private credentials
+.env
+.env.*
+!.env.example
+*service-account*.json
+*.jks
+*.keystore
+android/key.properties

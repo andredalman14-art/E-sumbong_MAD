@@ -1,5 +1,12 @@
 part of 'dashboard.dart';
 
+Future<void> _deleteComplaintDraft(String ownerId) async {
+  final directory = await getApplicationDocumentsDirectory();
+  final file =
+      File('${directory.path}/${ResidentSession.draftFileName(ownerId)}');
+  if (await file.exists()) await file.delete();
+}
+
 enum _EvidenceType { image, video, audio }
 
 class _Evidence {
@@ -20,6 +27,8 @@ class _Evidence {
 
 class _ComplaintDraft {
   const _ComplaintDraft({
+    required this.referenceNumber,
+    required this.submittedAt,
     required this.category,
     required this.description,
     required this.residentName,
@@ -34,6 +43,8 @@ class _ComplaintDraft {
     required this.location,
   });
 
+  final String referenceNumber;
+  final DateTime submittedAt;
   final String category;
   final String description;
   final String residentName;
@@ -45,19 +56,7 @@ class _ComplaintDraft {
   final String incidentLocation;
   final List<_Evidence> evidence;
   final Map<String, String> answers;
-  final _IncidentLocation? location;
-}
-
-class _IncidentLocation {
-  const _IncidentLocation({
-    required this.address,
-    required this.latitude,
-    required this.longitude,
-  });
-
-  final String address;
-  final double latitude;
-  final double longitude;
+  final IncidentLocation? location;
 }
 
 class _CategoryQuestion {
@@ -146,6 +145,8 @@ enum _ComplaintField {
 
 class _SubmitComplaintState extends State<_SubmitComplaint> {
   final _ownerId = ResidentSession.instance.userId;
+  String? _submissionReference;
+  DateTime? _submissionDate;
   final _formKey = GlobalKey<FormState>();
   final _fields = {
     for (final field in _ComplaintField.values) field: TextEditingController(),
@@ -155,10 +156,16 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       _fields[_ComplaintField.description]!;
   final _questionControllers = <String, TextEditingController>{};
   final _speech = stt.SpeechToText();
+  final _audioRecorder = AudioRecorder();
   final List<_Evidence> evidence = [];
-  _IncidentLocation? incidentLocation;
+  IncidentLocation? incidentLocation;
   bool _listeningToDescription = false;
+  bool _speechFallbackNoticeShown = false;
   bool _pickingEvidence = false;
+  bool _savingDraft = false;
+  bool _recordingEvidence = false;
+  Duration _recordingDuration = Duration.zero;
+  Timer? _recordingTimer;
   DateTime? _incidentDate;
   TimeOfDay? _incidentTime;
   _Category? category;
@@ -180,6 +187,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
+    unawaited(_disposeAudioRecorder());
     for (final controller in _fields.values) {
       controller.dispose();
     }
@@ -187,6 +196,11 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _disposeAudioRecorder() async {
+    if (_recordingEvidence) await _audioRecorder.cancel();
+    await _audioRecorder.dispose();
   }
 
   void back() {
@@ -201,8 +215,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     });
   }
 
-  void advance() {
-    if (_pickingEvidence) return;
+  Future<void> advance() async {
+    if (_pickingEvidence || _savingDraft) return;
     if (category == null) {
       setState(() => error = 'Select a category to continue.');
       return;
@@ -231,14 +245,34 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       }
       if (evidence.isEmpty) {
         setState(() => error =
-            'Add at least one photo or video under Supporting evidence.');
+            'Add a photo, video, or voice note under Supporting evidence.');
         return;
       }
     }
     if (step == 3) {
+      _savingDraft = true;
+      try {
+        _submissionReference ??=
+            ComplaintService.newReferenceNumber(DateTime.now());
+        _submissionDate ??= DateTime.now();
+        await _writeDraft();
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not save this report on your device. Try again.'),
+          ));
+        }
+        return;
+      } finally {
+        _savingDraft = false;
+      }
+      if (!mounted || _ownerId != ResidentSession.instance.userId) return;
       Navigator.pop(
           context,
           _ComplaintDraft(
+            referenceNumber: _submissionReference!,
+            submittedAt: _submissionDate!,
             category: _categoryLabel,
             description: _complaintDescription,
             residentName: _value(_ComplaintField.fullName),
@@ -256,7 +290,6 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
             },
             location: incidentLocation,
           ));
-      _deleteDraft();
       return;
     }
     FocusScope.of(context).unfocus();
@@ -318,6 +351,12 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         if (value is String) _fields[field]!.text = value;
       }
       final savedCategory = data['category'];
+      final savedReference = data['submissionReference'];
+      if (savedReference is String) _submissionReference = savedReference;
+      final savedSubmittedAt = data['submissionDate'];
+      if (savedSubmittedAt is String) {
+        _submissionDate = DateTime.tryParse(savedSubmittedAt);
+      }
       if (savedCategory is String) {
         category = _Category.values.firstWhere(
           (item) => item.name == savedCategory,
@@ -336,7 +375,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       }
       final savedLocation = data['location'] as Map<String, dynamic>?;
       if (savedLocation != null) {
-        incidentLocation = _IncidentLocation(
+        incidentLocation = IncidentLocation(
           address: savedLocation['address'] as String? ?? '',
           latitude: (savedLocation['latitude'] as num?)?.toDouble() ?? 10.3,
           longitude: (savedLocation['longitude'] as num?)?.toDouble() ?? 123.9,
@@ -365,10 +404,13 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       // A corrupt local draft must not prevent a new report from being filed.
     }
   }
-
-  Future<void> _saveDraft() async {
+  Future<void> _writeDraft() async {
     final file = await _draftFile();
     await file.writeAsString(jsonEncode({
+      if (_submissionReference != null)
+        'submissionReference': _submissionReference,
+      if (_submissionDate != null)
+        'submissionDate': _submissionDate!.toIso8601String(),
       'category': category?.name,
       'fields': {
         for (final field in _ComplaintField.values) field.name: _value(field),
@@ -389,14 +431,23 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
           {'path': item.path, 'type': item.type.name, 'caption': item.caption},
       ],
     }));
+  }
+
+  Future<void> _saveDraft() async {
+    try {
+      await _writeDraft();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Could not save your draft. Check device storage and try again.'),
+        ));
+      }
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Draft saved on this device.')));
-  }
-
-  Future<void> _deleteDraft() async {
-    final file = await _draftFile();
-    if (await file.exists()) await file.delete();
   }
 
   Future<void> _addEvidence([_EvidenceType? cameraType]) async {
@@ -449,6 +500,90 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     }
   }
 
+  Future<void> _editEvidenceCaption(_Evidence item) async {
+    final caption = await showDialog<String>(
+      context: context,
+      builder: (context) => _EvidenceCaptionDialog(caption: item.caption),
+    );
+    if (caption == null || !mounted) return;
+    final index = evidence.indexOf(item);
+    if (index < 0) return;
+    final updated = _Evidence(path: item.path, type: item.type, caption: caption);
+    setState(() => evidence[index] = updated);
+    try {
+      await _writeDraft();
+    } catch (_) {
+      if (mounted) {
+        setState(() => evidence[index] = item);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Could not save the caption. Please try again.'),
+        ));
+      }
+    }
+  }
+
+  Future<void> _toggleEvidenceRecording() async {
+    if (_pickingEvidence) return;
+    if (_recordingEvidence) {
+      try {
+        final path = await _audioRecorder.stop();
+        _recordingTimer?.cancel();
+        if (mounted) {
+          setState(() => _recordingEvidence = false);
+          if (path != null && await File(path).exists()) {
+            setState(() => evidence.add(
+                _Evidence(path: path, type: _EvidenceType.audio)));
+            await _writeDraft();
+          }
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() => _recordingEvidence = false);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not save the voice recording. Try again.'),
+          ));
+        }
+      }
+      return;
+    }
+
+    try {
+      if (!await _audioRecorder.hasPermission()) {
+        throw const AuthException('Allow microphone access to record a voice note.');
+      }
+      final documents = await getApplicationDocumentsDirectory();
+      if (_ownerId == null || _ownerId != ResidentSession.instance.userId) {
+        throw const AuthException('Sign in to attach evidence.');
+      }
+      final directory = await Directory(
+        '${documents.path}/complaint_evidence/${Uri.encodeComponent(_ownerId!)}',
+      ).create(recursive: true);
+      final path = '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _audioRecorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc),
+        path: path,
+      );
+      if (!mounted) return;
+      setState(() {
+        _recordingEvidence = true;
+        _recordingDuration = Duration.zero;
+      });
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) {
+          setState(() => _recordingDuration += const Duration(seconds: 1));
+        }
+      });
+    } catch (error) {
+      if (mounted) {
+        final message = error is AuthException
+            ? error.message
+            : 'Could not start recording. Check microphone permission and try again.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+  }
+
   Future<void> _toggleDescriptionSpeech() async {
     if (_listeningToDescription) {
       await _speech.stop();
@@ -466,8 +601,18 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       },
     );
     if (!available || !mounted) return;
+    String? localeId;
+    try {
+      localeId = await _speechLocaleForAppLanguage(_speech);
+    } catch (_) {
+      localeId = null;
+    }
+    if (!mounted) return;
+    _showSpeechFallbackNotice(context, localeId, _speechFallbackNoticeShown,
+        () => setState(() => _speechFallbackNoticeShown = true));
     setState(() => _listeningToDescription = true);
     await _speech.listen(
+      localeId: localeId,
       onResult: (result) {
         final controller = _fields[_ComplaintField.description]!;
         controller.value = controller.value.copyWith(
@@ -486,7 +631,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         children: [
           _label('Supporting evidence', 15, bold: true),
           const SizedBox(height: 4),
-          _label('Add at least one photo or video as supporting evidence.', 11,
+          _label('Add a photo, video, or voice note as supporting evidence.', 11,
               color: evidence.isEmpty ? Colors.red : _muted),
           const SizedBox(height: 10),
           Wrap(
@@ -509,6 +654,13 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                       : () => _addEvidence(_EvidenceType.video),
                   icon: const Icon(Icons.videocam_outlined, size: 17),
                   label: const Text('Video')),
+              OutlinedButton.icon(
+                onPressed: _pickingEvidence ? null : _toggleEvidenceRecording,
+                icon: Icon(_recordingEvidence ? Icons.stop : Icons.mic),
+                label: Text(_recordingEvidence
+                    ? 'Stop recording (${_recordingDuration.inMinutes.toString().padLeft(2, '0')}:${(_recordingDuration.inSeconds % 60).toString().padLeft(2, '0')})'
+                    : 'Record voice note'),
+              ),
             ],
           ),
           if (_pickingEvidence) const LinearProgressIndicator(),
@@ -590,14 +742,15 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                         ? IconButton(
                             tooltip: _listeningToDescription
                                 ? 'Stop voice input'
-                                : 'Use voice input',
+                                : '${_tr('voiceLanguageFollowsApp')} (${AppLanguageController.instance.current.label})',
                             onPressed: _toggleDescriptionSpeech,
                             icon: Icon(
                               _listeningToDescription
                                   ? Icons.stop
                                   : Icons.mic_none,
-                              color:
-                                  _listeningToDescription ? Colors.red : _green,
+                              color: _listeningToDescription
+                                  ? Colors.red
+                                  : _green,
                             ),
                           )
                         : null,
@@ -608,6 +761,7 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                     padding: const EdgeInsets.fromLTRB(13, 0, 13, 12),
                     child: _EvidencePreviews(
                       items: evidence,
+                      onCaption: _editEvidenceCaption,
                       onRemove: (item) => setState(() => evidence.remove(item)),
                     ),
                   ),
@@ -675,9 +829,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       _questionControllers.putIfAbsent(question.id, TextEditingController.new);
 
   Future<void> _pickLocation() async {
-    final selected = await showDialog<_IncidentLocation>(
+    final selected = await showDialog<IncidentLocation>(
       context: context,
-      builder: (_) => _LocalMapPicker(initial: incidentLocation),
+      builder: (_) => LocationPicker(initial: incidentLocation),
     );
     if (!mounted || selected == null) return;
     setState(() {
@@ -699,6 +853,10 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       _fields[_ComplaintField.description]!.text = text;
       if (result.location?.isNotEmpty == true) {
         _fields[_ComplaintField.location]!.text = result.location!;
+      }
+      if (result.exactLocation != null) {
+        incidentLocation = result.exactLocation;
+        _fields[_ComplaintField.location]!.text = result.exactLocation!.address;
       }
       if (result.people?.isNotEmpty == true) {
         _fields[_ComplaintField.people]!.text = result.people!;
@@ -923,7 +1081,11 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                     Text(description,
                         style: const TextStyle(
                             color: _ink, fontSize: 12.5, height: 1.4)),
-                    if (evidence.isNotEmpty) _EvidencePreviews(items: evidence),
+                    if (evidence.isNotEmpty)
+                      _EvidencePreviews(
+                        items: evidence,
+                        onCaption: _editEvidenceCaption,
+                      ),
                   ],
                 ),
               ),
@@ -1407,6 +1569,7 @@ class _AssistantResult {
     required this.description,
     this.category,
     this.location,
+    this.exactLocation,
     this.people,
     this.time,
     this.date,
@@ -1415,6 +1578,7 @@ class _AssistantResult {
   final String description;
   final _Category? category;
   final String? location;
+  final IncidentLocation? exactLocation;
   final String? people;
   final String? time;
   final DateTime? date;
@@ -1440,33 +1604,29 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
   final _speech = stt.SpeechToText();
   final _answers = <String, String>{};
   final _messages = <_AssistantMessage>[];
-  int _questionIndex = 0;
+  String? _currentQuestion = 'description';
   bool _listening = false;
+  bool _thinking = false;
+  bool _speechFallbackNoticeShown = false;
+  bool _aiFallbackNoticeShown = false;
+  bool _askedForTiming = false;
+  int _locationRevision = 0;
+  IncidentLocation? _selectedLocation;
+  _Category? _categoryOverride;
 
-  static const _questions = [
-    ('description', 'What happened? Can you tell me about the problem?'),
-    (
-      'location',
-      'Where did this happen? Include a street, purok, sitio, or landmark.'
-    ),
-    (
-      'people',
-      'Are there people involved? Share their names or describe their involvement, if known.'
-    ),
-    (
-      'frequency',
-      'When does it happen, and is it a one-time or recurring concern?'
-    ),
+  static const _reviewFields = [
+    ('description', 'Complaint description'),
+    ('location', 'Location or landmark'),
+    ('frequency', 'Date and approximate time'),
+    ('people', 'People involved (optional)'),
   ];
 
   @override
   void initState() {
     super.initState();
-    _messages.add(const _AssistantMessage(
-      "Hello! I'm your AI Complaint Assistant. I'll help you file your barangay complaint. You can answer in English, Filipino, or Cebuano.",
-      fromUser: false,
-    ));
-    _messages.add(_AssistantMessage(_questions[0].$2, fromUser: false));
+    GuidedAssistantAi.warmUp();
+    _messages.add(_AssistantMessage(_tr('assistantWelcome'), fromUser: false));
+    _messages.add(_AssistantMessage(_tr('assistantDescribe'), fromUser: false));
   }
 
   @override
@@ -1492,8 +1652,18 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       },
     );
     if (!available || !mounted) return;
+    String? localeId;
+    try {
+      localeId = await _speechLocaleForAppLanguage(_speech);
+    } catch (_) {
+      localeId = null;
+    }
+    if (!mounted) return;
+    _showSpeechFallbackNotice(context, localeId, _speechFallbackNoticeShown,
+        () => setState(() => _speechFallbackNoticeShown = true));
     setState(() => _listening = true);
     await _speech.listen(
+      localeId: localeId,
       onResult: (result) {
         _controller.value = _controller.value.copyWith(
           text: result.recognizedWords,
@@ -1506,23 +1676,98 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     );
   }
 
-  void _send() {
+  Future<void> _chooseLocation() async {
+    final searchQuery = _currentQuestion == 'location'
+        ? _controller.text.trim()
+        : '';
+    final location = await Navigator.push<IncidentLocation>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPicker(
+          searchQuery: searchQuery.isEmpty ? null : searchQuery,
+        ),
+      ),
+    );
+    if (!mounted || location == null) return;
+    final answeringLocation = _currentQuestion == 'location';
+    setState(() {
+      _selectedLocation = location;
+      _answers['location'] = location.address;
+      _locationRevision++;
+      if (answeringLocation) {
+        _controller.clear();
+        _messages.add(_AssistantMessage(location.address, fromUser: true));
+      }
+    });
+    if (answeringLocation) {
+      _askForNextMissingDetail();
+      setState(() {});
+      _scrollToLatest();
+    }
+  }
+
+  Future<void> _send() async {
     final value = _controller.text.trim();
-    if (value.isEmpty) return;
+    final question = _currentQuestion;
+    if (value.isEmpty || question == null) return;
     _controller.clear();
-    _answers[_questions[_questionIndex].$1] = value;
+    _answers[question] = _isUnknownAnswer(value) ? '' : value;
     _messages.add(_AssistantMessage(value, fromUser: true));
-    if (_questionIndex < _questions.length - 1) {
-      _questionIndex++;
-      _messages.add(
-          _AssistantMessage(_questions[_questionIndex].$2, fromUser: false));
-    } else {
-      _messages.add(const _AssistantMessage(
-        "Thank you! I've gathered the information. Review the summary below, then confirm to prepare the complaint form.",
+    final hadLocation = (_answers['location'] ?? '').trim().isNotEmpty;
+    final useAi = GuidedAssistantAi.configured && !_isUnknownAnswer(value);
+    final guessedLocation = question == 'description'
+        ? _extractLocationMention(value)
+        : null;
+    if (!useAi && guessedLocation != null) {
+      _answers['location'] = guessedLocation;
+    }
+    setState(() => _thinking = useAi);
+
+    GuidedAssistantReply? aiReply;
+    if (useAi) {
+      _scrollToLatest();
+      aiReply = await GuidedAssistantAi.respond(
+        question: question,
+        answer: value,
+        history: _recentConversation(),
+        knownAnswers: Map.of(_answers),
+        language: AppLanguageController.instance.current.label,
+      );
+      if (!mounted) return;
+
+      if (aiReply != null) {
+        for (final entry in aiReply.fields.entries) {
+          if ((_answers[entry.key] ?? '').trim().isEmpty) {
+            _answers[entry.key] = entry.value;
+          }
+        }
+      }
+      if (aiReply == null && !_aiFallbackNoticeShown) {
+        _messages.add(_AssistantMessage(
+          _tr('assistantOffline'),
+          fromUser: false,
+        ));
+        _aiFallbackNoticeShown = true;
+      }
+    }
+
+    if (question == 'description' &&
+        (_answers['location'] ?? '').trim().isEmpty &&
+        guessedLocation != null) {
+      _answers['location'] = guessedLocation;
+    }
+    if (!hadLocation && (_answers['location'] ?? '').trim().isNotEmpty) {
+      _messages.add(_AssistantMessage(
+        _tr('assistantFoundLocation'),
         fromUser: false,
       ));
     }
-    setState(() {});
+    _askForNextMissingDetail(acknowledgement: aiReply?.reply);
+    setState(() => _thinking = false);
+    _scrollToLatest();
+  }
+
+  void _scrollToLatest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -1534,7 +1779,112 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     });
   }
 
+  List<Map<String, String>> _recentConversation() {
+    final currentMessageIndex = _messages.length - 1;
+    final firstMessageIndex =
+        currentMessageIndex > 3 ? currentMessageIndex - 3 : 0;
+    return [
+      for (var index = firstMessageIndex;
+          index < currentMessageIndex;
+          index++)
+        {
+          'role': _messages[index].fromUser ? 'user' : 'assistant',
+          'content': _messages[index].text.length <= 240
+              ? _messages[index].text
+              : '${_messages[index].text.substring(0, 237).trimRight()}…',
+        },
+    ];
+  }
+
+  bool _isUnknownAnswer(String answer) => const {
+        'no',
+        'hindi',
+        'wala',
+        'dili',
+        'unknown',
+        'not sure',
+        'not known',
+        'n/a',
+        'none',
+        "don't know",
+        'not applicable',
+        'i do not know',
+        'hindi ko alam',
+        'di ko alam',
+        'hindi alam',
+        'dili ko kahibalo',
+        'dili ko sure',
+        'wala ko kabalo',
+        'wala ko kahibalo',
+        'ambot',
+      }.contains(answer.trim().toLowerCase());
+
+  String? _extractLocationMention(String description) {
+    final patterns = [
+      RegExp(
+        r'\b((?:purok|sitio|barangay|brgy\.?|street|st\.?|road|rd\.?|avenue|ave\.?|plaza|school|court|market|bridge)\s+[^,.!?;\n]{1,70})',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'\b(?:in front of|across from|malapit sa|duol sa|tapad sa|near|beside|along|outside|at|sa)\s+([^,.!?;\n]{2,80})',
+        caseSensitive: false,
+      ),
+    ];
+    String? extracted;
+    for (final pattern in patterns) {
+      for (final match in pattern.allMatches(description)) {
+        final place = match.group(1)?.trim();
+        if (place == null ||
+            RegExp(r'^(?:night|morning|evening|noon|midnight)\b',
+                    caseSensitive: false)
+                .hasMatch(place) ||
+            RegExp(r'^(?:around|about)\s+\d', caseSensitive: false)
+                .hasMatch(place) ||
+            _extractTime(place) != null) {
+          continue;
+        }
+        extracted = place;
+      }
+    }
+    return extracted;
+  }
+
+  void _askForNextMissingDetail({String? acknowledgement}) {
+    if (acknowledgement != null && acknowledgement.isNotEmpty) {
+      _messages.add(_AssistantMessage(acknowledgement, fromUser: false));
+    }
+    if (!_answers.containsKey('location')) {
+      _currentQuestion = 'location';
+      _messages.add(
+          _AssistantMessage(_tr('assistantLocation'), fromUser: false));
+      return;
+    }
+
+    final description = _answers['description'] ?? '';
+    final timing = _answers['frequency'] ?? '';
+    final dateMissing =
+        _extractDate(description) == null && _extractDate(timing) == null;
+    final timeMissing =
+        _extractTime(description) == null && _extractTime(timing) == null;
+    if (!_askedForTiming && (dateMissing || timeMissing)) {
+      _askedForTiming = true;
+      _currentQuestion = 'frequency';
+      final prompt = dateMissing && timeMissing
+          ? _tr('assistantDateTime')
+          : dateMissing
+              ? _tr('assistantDateOnly')
+              : _tr('assistantTimeOnly');
+      _messages.add(_AssistantMessage(prompt, fromUser: false));
+      return;
+    }
+
+    _currentQuestion = null;
+    _messages.add(_AssistantMessage(_tr('assistantReadyToReview'),
+        fromUser: false));
+  }
+
   _Category _category() {
+    if (_categoryOverride != null) return _categoryOverride!;
     final title =
         ComplaintCategoryClassifier.classify(_answers['description'] ?? '');
     return _Category.values.firstWhere((value) => value.title == title);
@@ -1545,13 +1895,20 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       r'\b(?:at\s*)?(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b',
       caseSensitive: false,
     ).firstMatch(value);
-    if (match == null) return null;
+    if (match == null) {
+      final twentyFourHour =
+          RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b').firstMatch(value);
+      if (twentyFourHour == null) return null;
+      return '${twentyFourHour.group(1)!.padLeft(2, '0')}:${twentyFourHour.group(2)}';
+    }
     final hour = match.group(1)!.padLeft(2, '0');
     final minute = (match.group(2) ?? '00').padLeft(2, '0');
     return '$hour:$minute ${match.group(3)!.toUpperCase()}';
   }
 
   DateTime? _extractDate(String value) {
+    final isoDate = RegExp(r'\b(\d{4}-\d{2}-\d{2})\b').firstMatch(value);
+    if (isoDate != null) return DateTime.tryParse(isoDate.group(1)!);
     final match = RegExp(
       r'\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+(\d{1,2})(?:,)?\s+(\d{4})\b',
       caseSensitive: false,
@@ -1592,8 +1949,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
   void _confirm() {
     final description = [
       _answers['description'],
-      if ((_answers['frequency'] ?? '').isNotEmpty)
-        'Frequency: ${_answers['frequency']}',
+      if ((_answers['frequency'] ?? '').trim().isNotEmpty)
+        'Incident timing: ${_answers['frequency']}',
     ].whereType<String>().where((item) => item.isNotEmpty).join('\n');
     Navigator.pop(
       context,
@@ -1601,7 +1958,10 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
         description: description,
         category: _category(),
         location: _answers['location'],
-        people: _answers['people'],
+        exactLocation: _selectedLocation,
+        people: (_answers['people']?.trim().isEmpty ?? true)
+            ? null
+            : _answers['people'],
         time: _extractTime(_answers['frequency'] ?? '') ??
             _extractTime(_answers['description'] ?? ''),
         date: _extractDate(_answers['frequency'] ?? '') ??
@@ -1612,8 +1972,7 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final complete = _questionIndex == _questions.length - 1 &&
-        _answers.length == _questions.length;
+    final complete = _currentQuestion == null;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: SafeArea(
@@ -1626,8 +1985,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
             child: Column(
               children: [
                 Row(children: [
-                  const Expanded(
-                    child: Text('AI complaint assistant',
+                    const Expanded(
+                    child: Text('Guided complaint assistant',
                         style: TextStyle(
                             fontSize: 22, fontWeight: FontWeight.w600)),
                   ),
@@ -1639,8 +1998,35 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                 Expanded(
                   child: ListView.builder(
                     controller: _scrollController,
-                    itemCount: _messages.length,
+                    itemCount: _messages.length + (_thinking ? 1 : 0),
                     itemBuilder: (context, index) {
+                      if (_thinking && index == _messages.length) {
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF3F4F6),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(_tr('assistantThinking')),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
                       final message = _messages[index];
                       return Align(
                         alignment: message.fromUser
@@ -1671,16 +2057,50 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                       color: const Color(0xFFF8F5FF),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      'Complaint: ${_category().title}\n'
-                      'Location: ${_answers['location']}\n'
-                      'People involved: ${_answers['people']}',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DropdownButtonFormField<_Category>(
+                          initialValue: _category(),
+                          decoration: const InputDecoration(
+                              labelText: 'Suggested category'),
+                          items: _Category.values
+                              .map((item) => DropdownMenuItem(
+                                  value: item, child: Text(item.title)))
+                              .toList(),
+                          onChanged: (value) => setState(
+                              () => _categoryOverride = value),
+                        ),
+                        for (final question in _reviewFields)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: TextFormField(
+                              key: ValueKey(question.$1 == 'location'
+                                  ? 'location-$_locationRevision'
+                                  : question.$1),
+                              initialValue: _answers[question.$1] ?? '',
+                              decoration: InputDecoration(
+                                labelText: question.$2,
+                                suffixIcon: question.$1 == 'location'
+                                    ? IconButton(
+                                        tooltip: _tr('chooseLocationOnMap'),
+                                        onPressed: _chooseLocation,
+                                        icon: const Icon(Icons.map_outlined),
+                                      )
+                                    : null,
+                              ),
+                              onChanged: (value) =>
+                                  _answers[question.$1] = value,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Expanded(
                     child: TextField(
                       controller: _controller,
+                      enabled: !complete && !_thinking,
                       minLines: 1,
                       maxLines: 3,
                       textCapitalization: TextCapitalization.sentences,
@@ -1691,16 +2111,23 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                       onSubmitted: (_) => _send(),
                     ),
                   ),
+                  if (_currentQuestion == 'location')
+                    IconButton(
+                      tooltip: _tr('chooseLocationOnMap'),
+                      onPressed: _thinking ? null : _chooseLocation,
+                      icon: const Icon(Icons.map_outlined, color: _green),
+                    ),
                   IconButton(
-                    tooltip: 'Voice input',
-                    onPressed: _toggleSpeech,
+                    tooltip:
+                        '${_tr('voiceLanguageFollowsApp')} (${AppLanguageController.instance.current.label})',
+                    onPressed: complete || _thinking ? null : _toggleSpeech,
                     icon: Icon(
                       _listening ? Icons.stop : Icons.mic_none,
                       color: _listening ? Colors.red : _green,
                     ),
                   ),
                   IconButton(
-                      onPressed: _send,
+                      onPressed: complete || _thinking ? null : _send,
                       icon: const Icon(Icons.send, color: _green)),
                 ]),
                 const SizedBox(height: 10),
@@ -1711,7 +2138,7 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                   ),
                   FilledButton(
                     onPressed: complete ? _confirm : null,
-                    child: const Text('Use this information'),
+                    child: const Text('Confirm and prepare report'),
                   ),
                 ]),
               ],
@@ -1722,7 +2149,6 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     );
   }
 }
-
 class _CategoryCard extends StatelessWidget {
   const _CategoryCard(
       {required this.option, required this.selected, required this.onTap});
@@ -1782,140 +2208,4 @@ class _CategoryCard extends StatelessWidget {
                                 radius: 4, backgroundColor: Colors.white)
                             : null),
                   ])))));
-}
-
-class _LocalMapPicker extends StatefulWidget {
-  const _LocalMapPicker({this.initial});
-
-  final _IncidentLocation? initial;
-
-  @override
-  State<_LocalMapPicker> createState() => _LocalMapPickerState();
-}
-
-class _LocalMapPickerState extends State<_LocalMapPicker> {
-  late final TextEditingController address;
-  Offset pin = const Offset(.5, .45);
-
-  @override
-  void initState() {
-    super.initState();
-    address = TextEditingController(text: widget.initial?.address ?? '');
-  }
-
-  @override
-  void dispose() {
-    address.dispose();
-    super.dispose();
-  }
-
-  void setPin(Offset position, Size size) => setState(() {
-        pin = Offset((position.dx / size.width).clamp(.08, .92),
-            (position.dy / size.height).clamp(.08, .92));
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final mapHeight =
-        (MediaQuery.sizeOf(context).height * .24).clamp(150.0, 190.0);
-    return Dialog(
-      insetPadding: EdgeInsets.fromLTRB(24, 20, 24, 20 + keyboardInset),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Confirm incident location',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            const Text(
-                'Tap or drag the pin to the incident. You can also enter a landmark below.'),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) => GestureDetector(
-                onTapUp: (details) => setPin(details.localPosition,
-                    Size(constraints.maxWidth, mapHeight)),
-                onPanUpdate: (details) => setPin(details.localPosition,
-                    Size(constraints.maxWidth, mapHeight)),
-                child: SizedBox(
-                  height: mapHeight,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                          child: CustomPaint(painter: _MapGridPainter())),
-                      Align(
-                        alignment: Alignment(pin.dx * 2 - 1, pin.dy * 2 - 1),
-                        child: const Icon(Icons.location_pin,
-                            color: _green, size: 38),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: address,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                  labelText: 'Address or landmark',
-                  hintText: 'Street, landmark, or area'),
-            ),
-            const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel')),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () {
-                  final value = address.text.trim();
-                  if (value.isEmpty) return;
-                  Navigator.pop(
-                    context,
-                    _IncidentLocation(
-                      address: value,
-                      latitude: 10.3157 + (pin.dy - .5) * .01,
-                      longitude: 123.8854 + (pin.dx - .5) * .01,
-                    ),
-                  );
-                },
-                child: const Text('Confirm pin'),
-              ),
-            ]),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MapGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final background = Paint()..color = const Color(0xFFE8F0E9);
-    canvas.drawRect(Offset.zero & size, background);
-    final roads = Paint()
-      ..color = Colors.white.withValues(alpha: .9)
-      ..strokeWidth = 12;
-    canvas.drawLine(Offset(0, size.height * .26),
-        Offset(size.width, size.height * .62), roads);
-    canvas.drawLine(Offset(size.width * .18, size.height),
-        Offset(size.width * .76, 0), roads);
-    final blocks = Paint()
-      ..color = const Color(0xFFB8D1BC)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (var x = 18.0; x < size.width; x += 42) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), blocks);
-    }
-    for (var y = 18.0; y < size.height; y += 36) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), blocks);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -1,10 +1,57 @@
 part of 'dashboard.dart';
 
+class _EvidenceCaptionDialog extends StatefulWidget {
+  const _EvidenceCaptionDialog({required this.caption});
+
+  final String caption;
+
+  @override
+  State<_EvidenceCaptionDialog> createState() => _EvidenceCaptionDialogState();
+}
+
+class _EvidenceCaptionDialogState extends State<_EvidenceCaptionDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.caption);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Evidence caption'),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLength: 120,
+          decoration: const InputDecoration(
+              hintText: 'Describe what this evidence shows'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () =>
+                  Navigator.pop(context, _controller.text.trim()),
+              child: const Text('Save')),
+        ],
+      );
+}
+
 class _EvidencePreviews extends StatelessWidget {
-  const _EvidencePreviews({required this.items, this.onRemove});
+  const _EvidencePreviews({required this.items, this.onRemove, this.onCaption});
 
   final List<_Evidence> items;
   final ValueChanged<_Evidence>? onRemove;
+  final ValueChanged<_Evidence>? onCaption;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -21,9 +68,7 @@ class _EvidencePreviews extends StatelessWidget {
                     borderRadius: BorderRadius.circular(9),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: item.type == _EvidenceType.audio
-                          ? null
-                          : () => showDialog<void>(
+                      onTap: () => showDialog<void>(
                                 context: context,
                                 builder: (_) => _EvidenceDialog(item: item),
                               ),
@@ -67,6 +112,21 @@ class _EvidencePreviews extends StatelessWidget {
                         onPressed: () => onRemove!(item),
                       ),
                     ),
+                  if (onCaption != null)
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: IconButton(
+                        tooltip: 'Add or edit caption',
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.edit, size: 14),
+                        onPressed: () => onCaption!(item),
+                      ),
+                    ),
                 ],
               ),
           ],
@@ -85,6 +145,7 @@ class _EvidenceDialog extends StatefulWidget {
 
 class _EvidenceDialogState extends State<_EvidenceDialog> {
   VideoPlayerController? _video;
+  AudioPlayer? _audio;
   Future<void>? _initialization;
 
   @override
@@ -94,12 +155,17 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
       final controller = VideoPlayerController.file(File(widget.item.path));
       _video = controller;
       _initialization = controller.initialize();
+    } else if (widget.item.type == _EvidenceType.audio) {
+      final player = AudioPlayer();
+      _audio = player;
+      _initialization = player.setFilePath(widget.item.path).then((_) {});
     }
   }
 
   @override
   void dispose() {
     _video?.dispose();
+    _audio?.dispose();
     super.dispose();
   }
 
@@ -108,16 +174,18 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
         title: Text(widget.item.label),
         content: SizedBox(
           width: 440,
-          child: _video == null
-              ? InteractiveViewer(
-                  child: Image.file(
-                    File(widget.item.path),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) =>
-                        const Text('This photo could not be opened.'),
-                  ),
-                )
-              : _videoPreview(_video!),
+          child: _video != null
+              ? _videoPreview(_video!)
+              : _audio != null
+                  ? _audioPreview(_audio!)
+                  : InteractiveViewer(
+                      child: Image.file(
+                        File(widget.item.path),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) =>
+                            const Text('This photo could not be opened.'),
+                      ),
+                    ),
         ),
         actions: [
           TextButton(
@@ -172,6 +240,33 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
                   ),
                 ],
               );
+            },
+          );
+        },
+      );
+
+  Widget _audioPreview(AudioPlayer player) => FutureBuilder<void>(
+        future: _initialization,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('This recording could not be opened.');
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(heightFactor: 2, child: CircularProgressIndicator());
+          }
+          return StreamBuilder<PlayerState>(
+            stream: player.playerStateStream,
+            initialData: player.playerState,
+            builder: (context, snapshot) {
+              final playing = snapshot.data?.playing ?? false;
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.graphic_eq, size: 48, color: _green),
+                const SizedBox(height: 8),
+                Text(widget.item.label),
+                IconButton(
+                  tooltip: playing ? 'Pause recording' : 'Play recording',
+                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                  onPressed: () => playing ? player.pause() : player.play(),
+                ),
+              ]);
             },
           );
         },

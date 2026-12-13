@@ -421,6 +421,12 @@ class _EditProfileState extends State<_EditProfile> {
             _editField('Last Name', lastName),
             _editField('Contact Number', mobileNumber,
                 keyboardType: TextInputType.phone, readOnly: true),
+            TextButton.icon(icon: const Icon(Icons.map_outlined), label: const Text('Choose address on map'),
+              onPressed: () async {
+                final selected = await showDialog<IncidentLocation>(context: context,
+                  builder: (_) => LocationPicker(searchQuery: address.text));
+                if (mounted && selected != null) address.text = selected.address;
+              }),
             _editField('Complete Address', address,
                 keyboardType: TextInputType.streetAddress),
             const SizedBox(height: 8),
@@ -681,6 +687,48 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
   bool reminders = false;
 
   @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final uid = ResidentSession.instance.userId;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    final saved = preferences.getStringList(ResidentSession.notificationSettingsKey(uid));
+    if (!mounted || saved == null || saved.length != 4 ||
+        uid != ResidentSession.instance.userId) {
+      return;
+    }
+    setState(() {
+      complaintUpdates = saved[0] == '1';
+      verificationUpdates = saved[1] == '1';
+      barangayAnnouncements = saved[2] == '1';
+      reminders = saved[3] == '1';
+    });
+  }
+
+  Future<void> _saveSettings() async {
+    final uid = ResidentSession.instance.userId;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (uid == ResidentSession.instance.userId) {
+      await preferences.setStringList(ResidentSession.notificationSettingsKey(uid), [
+        if (complaintUpdates) '1' else '0',
+        if (verificationUpdates) '1' else '0',
+        if (barangayAnnouncements) '1' else '0',
+        if (reminders) '1' else '0',
+      ]);
+    }
+  }
+
+  void _updateSetting(VoidCallback update) {
+    setState(update);
+    _saveSettings();
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: _background,
         appBar: _settingsAppBar(context, _tr('notificationSettings')),
@@ -690,7 +738,7 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
             _settingsIntro(
               Icons.notifications_active_outlined,
               'Stay updated',
-              'Choose which BaryoLink updates you want to receive. You can change these preferences anytime.',
+              'Choose which in-app updates to show. Announcements and reminders are not available in this showcase.',
             ),
             const SizedBox(height: 16),
             _settingsCard('Complaint Updates', [
@@ -698,14 +746,14 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
                 'Complaint status updates',
                 'Get notified when your complaint status changes.',
                 complaintUpdates,
-                (value) => setState(() => complaintUpdates = value),
+                (value) => _updateSetting(() => complaintUpdates = value),
                 Icons.assignment_outlined,
               ),
               _toggle(
                 'Barangay announcements',
-                'Receive important notices from Barangay Poblacion.',
+                'Not available in this showcase.',
                 barangayAnnouncements,
-                (value) => setState(() => barangayAnnouncements = value),
+                null,
                 Icons.campaign_outlined,
               ),
             ]),
@@ -715,21 +763,21 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
                 'Verification updates',
                 'Know when your residency verification is reviewed.',
                 verificationUpdates,
-                (value) => setState(() => verificationUpdates = value),
+                (value) => _updateSetting(() => verificationUpdates = value),
                 Icons.verified_user_outlined,
               ),
               _toggle(
                 'Reminder notifications',
-                'Receive reminders about incomplete reports or actions.',
+                'Not available in this showcase.',
                 reminders,
-                (value) => setState(() => reminders = value),
+                null,
                 Icons.alarm_outlined,
               ),
             ]),
             const SizedBox(height: 14),
             _settingsCard('Delivery', [
-              _deliveryRow(Icons.phone_android_outlined, 'Push notifications',
-                  'Enabled on this device'),
+              _deliveryRow(Icons.phone_android_outlined, 'In-app updates',
+                  'Shown in your Notifications tab'),
               _deliveryRow(Icons.email_outlined, 'Email notifications',
                   'Not available in this prototype'),
             ]),
@@ -791,7 +839,7 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
       );
 
   Widget _toggle(String title, String subtitle, bool value,
-          ValueChanged<bool> onChanged, IconData icon) =>
+          ValueChanged<bool>? onChanged, IconData icon) =>
       Row(children: [
         _profileIconBox(icon),
         const SizedBox(width: 10),
@@ -819,7 +867,7 @@ class _NotificationSettingsState extends State<_NotificationSettings> {
                 const SizedBox(height: 3),
                 _label(subtitle, 9, color: _muted)
               ])),
-          if (title == 'Push notifications')
+          if (title == 'In-app updates')
             const Icon(Icons.check_circle, size: 18, color: _green),
         ]),
       );

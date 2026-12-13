@@ -8,7 +8,7 @@ class _ComplaintReports extends StatefulWidget {
 }
 
 class _ComplaintReportsState extends State<_ComplaintReports> {
-  DateTime selectedMonth = DateTime(2026, 2);
+  DateTime selectedMonth = DateTime.now();
 
   String _monthName(DateTime date) => const [
         'January',

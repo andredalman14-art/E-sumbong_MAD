@@ -21,7 +21,9 @@
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Select photos or videos to attach to your profile, verification, or complaint.</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Record audio for video evidence or dictate a complaint.</string>
+		<string>Record audio for complaint evidence or dictate a complaint.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Use your location to center the incident map. You can move the pin to the incident.</string>
 		<key>NSSpeechRecognitionUsageDescription</key>
 		<string>Convert your spoken complaint into text.</string>
 		<key>CFBundlePackageType</key>
