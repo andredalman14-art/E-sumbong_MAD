@@ -78,9 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -187,8 +186,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => Navigator.of(context)
-                            .pushNamed(AppRoutes.forgotPassword),
+                        onPressed: () =>
+                            Navigator.of(context)
+                                .pushNamed(AppRoutes.forgotPassword),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.primary,
                           minimumSize: const Size(0, 44),
@@ -217,8 +217,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: AppTextStyles.mutedSmall,
                         ),
                         TextButton(
-                          onPressed: () => Navigator.of(context)
-                              .pushNamed(AppRoutes.createAccount),
+                          onPressed: () =>
+                              Navigator.of(context)
+                                  .pushNamed(AppRoutes.createAccount),
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.primary,
                             minimumSize: const Size(0, 44),
@@ -277,16 +278,18 @@ class _LoginHeader extends StatelessWidget {
                     const SizedBox(height: 46),
                     Text(
                       'RESIDENT PORTAL',
-                      style: AppTextStyles.sectionLabel
-                          .copyWith(color: AppColors.headerText),
+                      style: AppTextStyles.sectionLabel.copyWith(
+                        color: AppColors.headerText,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text('Welcome back', style: AppTextStyles.welcomeHeading),
                     const SizedBox(height: 8),
                     Text(
                       'Sign in to submit and track your barangay concerns.',
-                      style: AppTextStyles.description
-                          .copyWith(color: AppColors.headerText),
+                      style: AppTextStyles.description.copyWith(
+                        color: AppColors.headerText,
+                      ),
                     ),
                   ],
                 ),
@@ -299,53 +302,22 @@ class _LoginHeader extends StatelessWidget {
   }
 }
 
-/// App icon in a rounded white container with the wordmark beside it.
-///
-/// Uses the application icon beside the E-Sumbong wordmark.
-/// the wordmark, drop the Text.rich below and show the image only.
+/// E-Sumbong logo used in the login header.
 class _BrandLockup extends StatelessWidget {
   const _BrandLockup();
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Image.asset(
-              'assets/images/crystal_violet_house_icon.png',
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.home_work_outlined,
-                color: AppColors.primary,
-                size: 30,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text.rich(
-            TextSpan(
-              text: AppStrings.appName,
-              style: AppTextStyles.wordmark.copyWith(
-                color: Colors.white,
-                fontSize: 22,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/e_sumbong_logo.png',
+    width: 250,
+    height: 82,
+    fit: BoxFit.contain,
+    alignment: Alignment.centerLeft,
+    errorBuilder: (_, __, ___) => Text(
+      AppStrings.appName,
+      style: AppTextStyles.wordmark.copyWith(color: Colors.white),
+    ),
+  );
 }
 
 /// Translucent circles, curved lines and the faint barangay seal watermark.

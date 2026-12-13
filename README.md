@@ -12,11 +12,11 @@ flutter run
 
 Copy the template only on first setup; do not overwrite an existing local .env. The .env file must exist because Flutter bundles it as an asset. It contains public configuration only. Leave OLLAMA_API_URL empty to run without local AI. To enable AI, use your own laptop LAN IP for a physical phone or 10.0.2.2 for an Android emulator, then follow the Ollama instructions below. Restart/rebuild the app after changing this file. Residents do not need a personnel server URL.
 
-Use the team's existing Firebase project and Android application configuration. Do not create a different Firebase project for each teammate. The project maintainer must publish the current firestore.rules in Firebase Console before testing messages, verification or petitions. Firebase client configuration is not a service-account credential; never add service-account private keys or personnel passwords to this app.
+Use the team's existing Firebase project and Android application configuration. Do not create a different Firebase project for each teammate. The project maintainer must publish the current firestore.rules and storage.rules in Firebase Console before testing messages, verification, petitions, or evidence playback. Firebase client configuration is not a service-account credential; never add service-account private keys or personnel passwords to this app.
 
 The personnel app has its own README and .env.example. Its integration password must be shared privately. Local personnel accounts and SQLite data are not included in Git; teammates register their own personnel accounts. All personnel accounts can review resident verification submissions.
 
-No Flutter dependency resolution or device build was performed during this handoff because Flutter is unavailable in this environment. Existing dependency versions and pubspec.lock are preserved together; the first flutter pub get on the team's SDK must succeed before treating the clone as verified.
+Flutter dependency resolution and an Android debug build have been verified with the current workspace SDK. Keep pubspec.yaml and pubspec.lock committed together when onboarding a clean clone.
 
 ---
 
@@ -56,8 +56,9 @@ records remain admin-only until an administrator verifies ownership for migratio
 Admin access uses a server-issued `admin` claim or the dedicated personnel
 integration Firebase account. The personnel app's staff accounts remain local;
 the server uses its Firebase integration account only when reading or updating
-complaints. Local attachment paths remain device-local; the staff app cannot access
-them. Complaint evidence cloud uploads are not configured.
+complaints. Resident attachment paths remain device-local for previews, while
+submitted evidence is also uploaded to an account-scoped Firebase Storage folder
+for authorized personnel access.
 
 ## Resident features and current boundaries
 
@@ -70,16 +71,16 @@ them. Complaint evidence cloud uploads are not configured.
   The completed submission remains saved as a local draft until Firestore accepts
   it, so a failed submission can be restored and retried with the same reference
   number. Retrying therefore updates the same Firestore report instead of creating
-  a duplicate. Residents can add captions to evidence. Evidence is still stored
-  only on the submitting device.
+  a duplicate. Residents can add captions to evidence. Submitted evidence is
+  uploaded to the complaint's private Firebase Storage folder.
 - Residents can submit private residency verification requests. Staff review
   those requests in the separate web app; the mobile app shows request status.
 - Notifications show the resident's current complaint statuses and residency
   verification status. Complaint and verification preferences filter those
   in-app entries, and read markers persist on that device per account. Barangay
   announcements, reminders, push, and email delivery are not configured here.
-- Complaint drafts and evidence remain device-local. Drafts are scoped to the
-  signed-in account and are not synced between devices. Firestore's mobile offline
+- Complaint drafts remain device-local and are scoped to the signed-in account;
+  evidence is uploaded when the complaint is submitted. Firestore's mobile offline
   queue can sync a pending write after reconnection; if the app times out before
   receiving confirmation, the saved draft can be retried with the same reference.
   There is no separate background upload queue or cross-device draft sync.
@@ -100,8 +101,8 @@ them. Complaint evidence cloud uploads are not configured.
   it is unavailable, the app uses the device default and explains the fallback.
   Recognition accuracy depends on the installed speech service and device.
 - Residents can dictate complaint text and record, replay, caption, or replace a
-  voice note alongside photo and video evidence. Evidence files remain stored on
-  the resident's device and are not available to personnel through Firestore.
+  voice note alongside photo and video evidence. Submitted evidence is uploaded
+  to the complaint's private Firebase Storage folder for authorized personnel.
 - Self-service password recovery is unavailable because the login identifier is
   not a real email and phone ownership verification is disabled. Residents must
   contact the barangay office for recovery.

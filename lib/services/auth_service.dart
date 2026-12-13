@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/utils/validators.dart';
 
 class AuthException implements Exception {
@@ -13,29 +15,34 @@ class AuthException implements Exception {
 }
 
 class ResidentAccount {
-  const ResidentAccount(
-      {required this.firstName,
-      required this.lastName,
-      required this.mobileNumber,
-      required this.address,
-      this.purok = '',
-      this.isVerified = false,
-      this.profileImagePath});
+  const ResidentAccount({
+    required this.firstName,
+    required this.lastName,
+    required this.mobileNumber,
+    required this.address,
+    this.purok = '',
+    this.isVerified = false,
+    this.profileImagePath,
+  });
   static const empty = ResidentAccount(
-      firstName: '', lastName: '', mobileNumber: '', address: '');
+    firstName: '',
+    lastName: '',
+    mobileNumber: '',
+    address: '',
+  );
   final String firstName, lastName, mobileNumber, address, purok;
   final bool isVerified;
   final String? profileImagePath;
   String get fullName => '$firstName $lastName'.trim();
   Map<String, dynamic> toJson() => {
-        'firstName': firstName,
-        'lastName': lastName,
-        'mobileNumber': mobileNumber,
-        'address': address,
-        'purok': purok,
-        'isVerified': isVerified,
-        'profileImagePath': profileImagePath,
-      };
+    'firstName': firstName,
+    'lastName': lastName,
+    'mobileNumber': mobileNumber,
+    'address': address,
+    'purok': purok,
+    'isVerified': isVerified,
+    'profileImagePath': profileImagePath,
+  };
   factory ResidentAccount.fromJson(Map<String, dynamic> json) =>
       ResidentAccount(
         firstName: json['firstName'] as String? ?? '',
@@ -73,23 +80,22 @@ class ResidentSession extends ChangeNotifier {
 
 abstract class AuthService {
   Future<void> login({required String mobileNumber, required String password});
-  Future<void> register(
-      {required String firstName,
-      required String lastName,
-      required String mobileNumber,
-      required String address,
-      required String password});
+  Future<void> register({
+    required String firstName,
+    required String lastName,
+    required String mobileNumber,
+    required String address,
+    required String password,
+  });
   Future<void> requestPasswordReset({required String mobileNumber});
 }
 
 class ResidentAuthService implements AuthService {
-  const ResidentAuthService({FirebaseAuth? auth, FirebaseFirestore? firestore})
-      : _auth = auth,
-        _firestore = firestore;
-  final FirebaseAuth? _auth;
-  final FirebaseFirestore? _firestore;
-  FirebaseAuth get _identity => _auth ?? FirebaseAuth.instance;
-  FirebaseFirestore get _database => _firestore ?? FirebaseFirestore.instance;
+  const ResidentAuthService({this.auth, this.firestore});
+  final FirebaseAuth? auth;
+  final FirebaseFirestore? firestore;
+  FirebaseAuth get _identity => auth ?? FirebaseAuth.instance;
+  FirebaseFirestore get _database => firestore ?? FirebaseFirestore.instance;
 
   // Keep the mobile/password form using Firebase's password provider. This is
   // an internal login identifier, not a recovery email or verified phone number.
@@ -106,22 +112,27 @@ class ResidentAuthService implements AuthService {
     ResidentSession.instance.setAccount(null, ResidentAccount.empty);
     if (user == null) return;
     final preferences = await SharedPreferences.getInstance();
-    final cached =
-        preferences.getString(ResidentSession.profileCacheKey(user.uid));
+    final cached = preferences.getString(
+      ResidentSession.profileCacheKey(user.uid),
+    );
     if (cached != null) {
       try {
         ResidentSession.instance.setAccount(
-            user.uid,
-            ResidentAccount.fromJson(
-                jsonDecode(cached) as Map<String, dynamic>));
-      } on FormatException {/* Ignore invalid caches. */}
+          user.uid,
+          ResidentAccount.fromJson(jsonDecode(cached) as Map<String, dynamic>),
+        );
+      } on FormatException {
+        /* Ignore invalid caches. */
+      }
     }
     try {
       await _loadProfile(user.uid);
     } on FirebaseException {
       if (_identity.currentUser?.uid == user.uid) {
-        ResidentSession.instance
-            .setAccount(user.uid, ResidentSession.instance.account);
+        ResidentSession.instance.setAccount(
+          user.uid,
+          ResidentSession.instance.account,
+        );
       }
     } on AuthException {
       await signOut();
@@ -134,7 +145,8 @@ class ResidentAuthService implements AuthService {
     final data = snapshot.data();
     if (data == null) {
       throw const AuthException(
-          'Your resident profile could not be found. Please contact the barangay office.');
+        'Your resident profile could not be found. Please contact the barangay office.',
+      );
     }
     final account = ResidentAccount.fromJson(data);
     await _cache(uid, account);
@@ -146,16 +158,22 @@ class ResidentAuthService implements AuthService {
   Future<void> _cache(String uid, ResidentAccount account) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(
-        ResidentSession.profileCacheKey(uid), jsonEncode(account.toJson()));
+      ResidentSession.profileCacheKey(uid),
+      jsonEncode(account.toJson()),
+    );
   }
 
   @override
-  Future<void> login(
-      {required String mobileNumber, required String password}) async {
+  Future<void> login({
+    required String mobileNumber,
+    required String password,
+  }) async {
     ResidentSession.instance.setAccount(null, ResidentAccount.empty);
     try {
       final credential = await _identity.signInWithEmailAndPassword(
-          email: loginIdentifier(mobileNumber), password: password);
+        email: loginIdentifier(mobileNumber),
+        password: password,
+      );
       await _loadProfile(credential.user!.uid);
     } on FirebaseException catch (error) {
       await signOut();
@@ -167,12 +185,13 @@ class ResidentAuthService implements AuthService {
   }
 
   @override
-  Future<void> register(
-      {required String firstName,
-      required String lastName,
-      required String mobileNumber,
-      required String address,
-      required String password}) async {
+  Future<void> register({
+    required String firstName,
+    required String lastName,
+    required String mobileNumber,
+    required String address,
+    required String password,
+  }) async {
     final phone = Validators.normalizePhilippineMobile(mobileNumber);
     if (phone == null) {
       throw const AuthException('Enter a valid mobile number.');
@@ -181,17 +200,20 @@ class ResidentAuthService implements AuthService {
     User? created;
     try {
       final result = await _identity.createUserWithEmailAndPassword(
-          email: loginIdentifier(phone), password: password);
+        email: loginIdentifier(phone),
+        password: password,
+      );
       created = result.user!;
       final account = ResidentAccount(
-          firstName: firstName,
-          lastName: lastName,
-          mobileNumber: phone,
-          address: address);
+        firstName: firstName,
+        lastName: lastName,
+        mobileNumber: phone,
+        address: address,
+      );
       await _database.collection('users').doc(created.uid).set({
         ...account.toJson(),
         'phoneVerified': false,
-        'createdAt': FieldValue.serverTimestamp()
+        'createdAt': FieldValue.serverTimestamp(),
       });
       await _cache(created.uid, account);
       await signOut();
@@ -199,7 +221,9 @@ class ResidentAuthService implements AuthService {
       if (created != null) {
         try {
           await created.delete();
-        } on FirebaseException {/* Keep the original failure. */}
+        } on FirebaseException {
+          /* Keep the original failure. */
+        }
       }
       await signOut();
       throw AuthException(_message(error.code));
@@ -231,28 +255,23 @@ class ResidentAuthService implements AuthService {
   @override
   Future<void> requestPasswordReset({required String mobileNumber}) async {
     throw const AuthException(
-        'Please contact the barangay office for password recovery.');
+      'Please contact the barangay office for password recovery.',
+    );
   }
 
   static String _message(String code) => switch (code) {
-        'email-already-in-use' ||
-        'credential-already-in-use' =>
-          'An account already exists for this mobile number.',
-        'invalid-credential' ||
-        'user-not-found' ||
-        'wrong-password' =>
-          'Incorrect mobile number or password.',
-        'weak-password' =>
-          'Choose a stronger password with at least 8 characters.',
-        'operation-not-allowed' ||
-        'configuration-not-found' =>
-          'Registration is temporarily unavailable. Please try again later.',
-        'network-request-failed' ||
-        'unavailable' =>
-          'Could not connect. Check your internet connection and try again.',
-        'permission-denied' =>
-          'Your account could not access its private data. Please contact the barangay office.',
-        'too-many-requests' => 'Too many attempts. Please try again later.',
-        _ => 'The account request could not be completed. Please try again.',
-      };
+    'email-already-in-use' || 'credential-already-in-use' =>
+      'An account already exists for this mobile number.',
+    'invalid-credential' ||
+    'user-not-found' ||
+    'wrong-password' => 'Incorrect mobile number or password.',
+    'weak-password' => 'Choose a stronger password with at least 8 characters.',
+    'operation-not-allowed' || 'configuration-not-found' =>
+      'Registration is temporarily unavailable. Please try again later.',
+    'network-request-failed' || 'unavailable' =>
+      'Could not connect. Check your internet connection and try again.',
+    'permission-denied' => 'Your account could not access its private data. Please contact the barangay office.',
+    'too-many-requests' => 'Too many attempts. Please try again later.',
+    _ => 'The account request could not be completed. Please try again.',
+  };
 }

@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isStaff() {
+      return signedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'esumbong-firestore@personnel.e-sumbong.invalid'
+      );
+    }
+
+    match /users/{uid}/complaints/{complaintId}/evidence/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow write: if signedIn() && request.auth.uid == uid &&
+        request.resource.size > 0 && request.resource.size <= 52428800;
+      allow delete: if signedIn() && (request.auth.uid == uid || isStaff());
+    }
+  }
+}

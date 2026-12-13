@@ -1,21 +1,23 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'dart:io';
+
 import 'dart:math';
 
 import 'auth_service.dart';
 
 class ComplaintService {
-  ComplaintService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore,
-        _auth = auth;
+  ComplaintService({this.firestore, this.auth});
 
-  final FirebaseFirestore? _firestore;
-  final FirebaseAuth? _auth;
+  final FirebaseFirestore? firestore;
+  final FirebaseAuth? auth;
 
-  FirebaseFirestore get _database => _firestore ?? FirebaseFirestore.instance;
+  FirebaseFirestore get _database => firestore ?? FirebaseFirestore.instance;
+  FirebaseStorage get _storage => FirebaseStorage.instance;
 
   String _requireUserId() {
-    final uid = (_auth ?? FirebaseAuth.instance).currentUser?.uid;
+    final uid = (auth ?? FirebaseAuth.instance).currentUser?.uid;
     if (uid == null) {
       throw const AuthException('Sign in to access your complaints.');
     }
@@ -24,6 +26,48 @@ class ComplaintService {
 
   CollectionReference<Map<String, dynamic>> _complaints(String uid) =>
       _database.collection('users').doc(uid).collection('complaints');
+
+  Future<List<Map<String, dynamic>>> uploadEvidence(
+    String complaintId,
+    List<Map<String, dynamic>> evidence,
+  ) async {
+    final uid = _requireUserId();
+    final uploaded = <Map<String, dynamic>>[];
+    for (var index = 0; index < evidence.length; index++) {
+      final item = evidence[index];
+      final localPath = item['path']?.toString() ?? '';
+      final file = File(localPath);
+      if (!await file.exists()) {
+        throw const AuthException(
+          'An evidence file is missing from this device. Remove it and attach it again.',
+        );
+      }
+      final extension = localPath.contains('.')
+          ? localPath.substring(localPath.lastIndexOf('.')).toLowerCase()
+          : '';
+      final type = item['type']?.toString() ?? 'file';
+      final reference = _storage.ref(
+        'users/$uid/complaints/$complaintId/evidence/$index-$type$extension',
+      );
+      await reference.putFile(
+        file,
+        SettableMetadata(contentType: _evidenceContentType(type, extension)),
+      );
+      uploaded.add({
+        ...item,
+        'storagePath': reference.fullPath,
+        'fileName': file.uri.pathSegments.last,
+      });
+    }
+    return uploaded;
+  }
+
+  String _evidenceContentType(String type, String extension) => switch (type) {
+        'image' => extension == '.png' ? 'image/png' : 'image/jpeg',
+        'video' => 'video/mp4',
+        'audio' => 'audio/mp4',
+        _ => 'application/octet-stream',
+      };
 
   static String newReferenceNumber(DateTime date) =>
       'BC-${date.year}-${date.millisecondsSinceEpoch.toRadixString(36).toUpperCase()}${Random.secure().nextInt(1679616).toRadixString(36).padLeft(4, '0').toUpperCase()}';
@@ -86,9 +130,11 @@ class ComplaintService {
         .orderBy('submittedAt', descending: true)
         .limit(100)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => {...doc.data(), 'id': doc.id})
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => {...doc.data(), 'id': doc.id})
+              .toList(),
+        );
   }
 
   Stream<Map<String, dynamic>?> watchCaseUpdates(String complaintId) {
@@ -96,8 +142,8 @@ class ComplaintService {
     return _complaints(uid).doc(complaintId).snapshots().map((snapshot) {
       final complaint = snapshot.data();
       if (complaint == null) return null;
-      final personnel = (complaint['personnel'] as Map?)
-              ?.cast<String, dynamic>() ??
+      final personnel =
+          (complaint['personnel'] as Map?)?.cast<String, dynamic>() ??
           const <String, dynamic>{};
       final completedTaskIds =
           (complaint['completedTaskIds'] as List? ?? const []).toSet();
@@ -111,11 +157,14 @@ class ComplaintService {
             return item;
           })
           .toList();
-      final messages = _mergeById(
-        complaint['residentMessages'] as List? ?? const [],
-        personnel['messages'] as List? ?? const [],
-      )..sort((left, right) =>
-          '${left['date'] ?? ''}'.compareTo('${right['date'] ?? ''}'));
+      final messages =
+          _mergeById(
+            complaint['residentMessages'] as List? ?? const [],
+            personnel['messages'] as List? ?? const [],
+          )..sort(
+            (left, right) =>
+                '${left['date'] ?? ''}'.compareTo('${right['date'] ?? ''}'),
+          );
       final requests = _mergeById(
         complaint['residentRequests'] as List? ??
             complaint['requests'] as List? ??
@@ -153,12 +202,16 @@ class ComplaintService {
   }
 
   Future<void> sendRequest(
-      String complaintId, String type, String reason) async {
+    String complaintId,
+    String type,
+    String reason,
+  ) async {
     final uid = _requireUserId();
     final details = reason.trim();
     if (details.isEmpty || details.length > 2000) {
       throw ArgumentError(
-          'Request details must be between 1 and 2000 characters.');
+        'Request details must be between 1 and 2000 characters.',
+      );
     }
     const requestTypes = {'Follow-up', 'Withdrawal', 'Mediation', 'Reopen'};
     if (!requestTypes.contains(type)) {
@@ -187,7 +240,9 @@ class ComplaintService {
   }
 
   List<Map<String, dynamic>> _mergeById(
-      List<dynamic> residentItems, List<dynamic> staffItems) {
+    List<dynamic> residentItems,
+    List<dynamic> staffItems,
+  ) {
     final itemsById = <String, Map<String, dynamic>>{};
     final itemsWithoutId = <Map<String, dynamic>>[];
     for (final value in [...residentItems, ...staffItems]) {
@@ -197,8 +252,11 @@ class ComplaintService {
       if (id.isEmpty) {
         itemsWithoutId.add(item);
       } else {
-        itemsById.update(id, (existing) => {...existing, ...item},
-            ifAbsent: () => item);
+        itemsById.update(
+          id,
+          (existing) => {...existing, ...item},
+          ifAbsent: () => item,
+        );
       }
     }
     return [...itemsWithoutId, ...itemsById.values];

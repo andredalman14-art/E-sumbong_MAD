@@ -20,7 +20,7 @@ class IncidentLocation {
 }
 
 class LocationPicker extends StatefulWidget {
-  const LocationPicker({this.initial, this.searchQuery});
+  const LocationPicker({super.key, this.initial, this.searchQuery});
 
   final IncidentLocation? initial;
   final String? searchQuery;
@@ -39,6 +39,7 @@ class LocationPickerState extends State<LocationPicker> {
   List<Map<String, dynamic>> searchResults = [];
   String? searchMessage;
   DateTime _lastGeocode = DateTime.fromMillisecondsSinceEpoch(0);
+  int _lookupGeneration = 0;
 
   static const _barangay = LatLng(7.9073, 125.0920);
 
@@ -61,6 +62,7 @@ class LocationPickerState extends State<LocationPicker> {
   }
 
   Future<void> _lookup({String? query}) async {
+    final generation = ++_lookupGeneration;
     if (DateTime.now().difference(_lastGeocode).inMilliseconds < 1100) {
       await Future<void>.delayed(const Duration(milliseconds: 1100));
     }
@@ -88,12 +90,18 @@ class LocationPickerState extends State<LocationPicker> {
       final response = await http.get(uri, headers: {
         'User-Agent': 'ESumbongResident/1.0 (barangay complaint reporting app)',
       });
-      if (response.statusCode != 200) throw const HttpException('Location lookup failed.');
+      if (response.statusCode != 200) {
+        throw const HttpException('Location lookup failed.');
+      }
       final decoded = jsonDecode(response.body);
+      if (!mounted || generation != _lookupGeneration) return;
       if (query != null) {
-        final features = (decoded as Map<String, dynamic>)['features'] as List? ?? const [];
-        searchResults = features.whereType<Map>().map((feature) =>
-            Map<String, dynamic>.from(feature)).toList();
+        final features =
+            (decoded as Map<String, dynamic>)['features'] as List? ?? const [];
+        searchResults = features
+            .whereType<Map>()
+            .map((feature) => Map<String, dynamic>.from(feature))
+            .toList();
         searchMessage = searchResults.isEmpty
             ? 'No matching places found. Try another address or place the pin on the map.'
             : null;
@@ -102,10 +110,16 @@ class LocationPickerState extends State<LocationPicker> {
         address.text = result['display_name']?.toString() ?? address.text;
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error is FormatException ? error.message : 'Could not look up this location. Enter a landmark manually.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is FormatException
+                ? error.message
+                : 'Could not look up this location. Enter a landmark manually.')));
+      }
     } finally {
-      if (mounted) setState(() => resolving = false);
+      if (mounted && generation == _lookupGeneration) {
+        setState(() => resolving = false);
+      }
     }
   }
 
@@ -123,7 +137,8 @@ class LocationPickerState extends State<LocationPicker> {
   }
 
   String _resultLabel(Map<String, dynamic> result) {
-    final properties = (result['properties'] as Map?)?.cast<String, dynamic>() ?? {};
+    final properties =
+        (result['properties'] as Map?)?.cast<String, dynamic>() ?? {};
     final name = properties['name']?.toString() ?? '';
     final details = [
       properties['housenumber'],
@@ -131,7 +146,8 @@ class LocationPickerState extends State<LocationPicker> {
       properties['district'],
       properties['city'],
       properties['state'],
-    ].where((value) => value != null && value.toString().isNotEmpty)
+    ]
+        .where((value) => value != null && value.toString().isNotEmpty)
         .map((value) => value.toString())
         .toList();
     final parts = <String>[if (name.isNotEmpty) name];
@@ -162,14 +178,20 @@ class LocationPickerState extends State<LocationPicker> {
     setState(() => locating = true);
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw const AuthException('Turn on location services or place the pin manually.');
+        throw const AuthException(
+            'Turn on location services or place the pin manually.');
       }
       var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        throw const AuthException('Location permission was not granted. Place the pin manually.');
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
       }
-      final current = await Geolocator.getCurrentPosition().timeout(const Duration(seconds: 15));
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw const AuthException(
+            'Location permission was not granted. Place the pin manually.');
+      }
+      final current = await Geolocator.getCurrentPosition()
+          .timeout(const Duration(seconds: 15));
       if (!mounted) return;
       setState(() {
         point = LatLng(current.latitude, current.longitude);
@@ -179,7 +201,12 @@ class LocationPickerState extends State<LocationPicker> {
       map.move(point, 17);
       await _lookup();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error is AuthException ? error.message : 'Could not get your current location.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is AuthException
+                ? error.message
+                : 'Could not get your current location.')));
+      }
     } finally {
       if (mounted) setState(() => locating = false);
     }
@@ -202,12 +229,45 @@ class LocationPickerState extends State<LocationPicker> {
             const Text('Confirm location',
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
-            const Text('Search a place, use your location, or tap the map to place the pin.'),
+            const Text(
+                'Search a place, use your location, or tap the map to place the pin.'),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: TextField(controller: address, textCapitalization: TextCapitalization.words, onChanged: (_) { if (searchResults.isNotEmpty || searchMessage != null) setState(() { searchResults = []; searchMessage = null; }); }, onSubmitted: (_) => _search(), decoration: const InputDecoration(labelText: 'Search address or landmark', border: OutlineInputBorder(), isDense: true))),
-              IconButton(tooltip: 'Search location', onPressed: searching ? null : _search, icon: searching ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.search)),
-              IconButton(tooltip: 'Use current location', onPressed: locating ? null : _useCurrentLocation, icon: locating ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location)),
+              Expanded(
+                  child: TextField(
+                      controller: address,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) {
+                        if (searchResults.isNotEmpty || searchMessage != null) {
+                          setState(() {
+                            searchResults = [];
+                            searchMessage = null;
+                          });
+                        }
+                      },
+                      onSubmitted: (_) => _search(),
+                      decoration: const InputDecoration(
+                          labelText: 'Search address or landmark',
+                          border: OutlineInputBorder(),
+                          isDense: true))),
+              IconButton(
+                  tooltip: 'Search location',
+                  onPressed: searching ? null : _search,
+                  icon: searching
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.search)),
+              IconButton(
+                  tooltip: 'Use current location',
+                  onPressed: locating ? null : _useCurrentLocation,
+                  icon: locating
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.my_location)),
             ]),
             if (searchResults.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -221,8 +281,10 @@ class LocationPickerState extends State<LocationPicker> {
                     final result = searchResults[index];
                     return ListTile(
                       dense: true,
-                      leading: const Icon(Icons.location_on_outlined, color: Colors.deepPurple),
-                      title: Text(_resultLabel(result), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      leading: const Icon(Icons.location_on_outlined,
+                          color: Colors.deepPurple),
+                      title: Text(_resultLabel(result),
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
                       onTap: () => _selectSearchResult(result),
                     );
                   },
@@ -232,35 +294,55 @@ class LocationPickerState extends State<LocationPicker> {
             if (searchMessage != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(searchMessage!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                child: Text(searchMessage!,
+                    style: const TextStyle(color: Colors.grey, fontSize: 12)),
               ),
             const SizedBox(height: 8),
-            SizedBox(height: mapHeight, child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: FlutterMap(mapController: map, options: MapOptions(
-                initialCenter: point,
-                initialZoom: widget.initial == null ? 18 : 17,
-                onTap: (_, position) {
-                  setState(() {
-                    point = position;
-                    searchResults = [];
-                    searchMessage = null;
-                  });
-                  _lookup();
-                },
-              ), children: [
-                TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.example.baryolink_auth', maxZoom: 19),
-                MarkerLayer(markers: [Marker(point: point, width: 44, height: 48, child: const Icon(Icons.location_pin, size: 42, color: Colors.deepPurple))]),
-                SimpleAttributionWidget(
-                  source: const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 10)),
-                  onTap: () {},
-                ),
-              ]),
-            ),
+            SizedBox(
+              height: mapHeight,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: FlutterMap(
+                    mapController: map,
+                    options: MapOptions(
+                      initialCenter: point,
+                      initialZoom: widget.initial == null ? 18 : 17,
+                      onTap: (_, position) {
+                        setState(() {
+                          point = position;
+                          searchResults = [];
+                          searchMessage = null;
+                        });
+                        _lookup();
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.example.baryolink_auth',
+                          maxZoom: 19),
+                      MarkerLayer(markers: [
+                        Marker(
+                            point: point,
+                            width: 44,
+                            height: 48,
+                            child: const Icon(Icons.location_pin,
+                                size: 42, color: Colors.deepPurple))
+                      ]),
+                      SimpleAttributionWidget(
+                        source: const Text('© OpenStreetMap contributors',
+                            style: TextStyle(fontSize: 10)),
+                        onTap: () {},
+                      ),
+                    ]),
+              ),
             ),
             if (resolving) const LinearProgressIndicator(),
             const SizedBox(height: 12),
-            Text('Pin: ${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text(
+                'Pin: ${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               TextButton(

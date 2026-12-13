@@ -2,8 +2,9 @@ part of 'dashboard.dart';
 
 Future<void> _deleteComplaintDraft(String ownerId) async {
   final directory = await getApplicationDocumentsDirectory();
-  final file =
-      File('${directory.path}/${ResidentSession.draftFileName(ownerId)}');
+  final file = File(
+    '${directory.path}/${ResidentSession.draftFileName(ownerId)}',
+  );
   if (await file.exists()) await file.delete();
 }
 
@@ -69,45 +70,74 @@ class _CategoryQuestion {
 
 const _questionsByCategory = <_Category, List<_CategoryQuestion>>{
   _Category.noise: [
-    _CategoryQuestion('noiseType', 'What kind of noise is involved?',
-        'Music, construction, vehicles, or other noise'),
-    _CategoryQuestion('noiseSchedule', 'When does it usually happen?',
-        'For example: evenings or every weekend'),
+    _CategoryQuestion(
+      'noiseType',
+      'What kind of noise is involved?',
+      'Music, construction, vehicles, or other noise',
+    ),
+    _CategoryQuestion(
+      'noiseSchedule',
+      'When does it usually happen?',
+      'For example: evenings or every weekend',
+    ),
   ],
   _Category.garbage: [
     _CategoryQuestion(
-        'wasteType',
-        'What waste or cleanliness issue is present?',
-        'For example: uncollected waste or blocked drainage'),
-    _CategoryQuestion('collectionArea', 'Where should it be collected?',
-        'Street, landmark, or area'),
+      'wasteType',
+      'What waste or cleanliness issue is present?',
+      'For example: uncollected waste or blocked drainage',
+    ),
+    _CategoryQuestion(
+      'collectionArea',
+      'Where should it be collected?',
+      'Street, landmark, or area',
+    ),
   ],
   _Category.property: [
     _CategoryQuestion(
-        'propertyIssue',
-        'What property issue should be reviewed?',
-        'Boundary, access, damage, or another issue'),
+      'propertyIssue',
+      'What property issue should be reviewed?',
+      'Boundary, access, damage, or another issue',
+    ),
     _CategoryQuestion(
-        'otherParty', 'Who else is involved?', 'Name or description, if known'),
+      'otherParty',
+      'Who else is involved?',
+      'Name or description, if known',
+    ),
   ],
   _Category.safety: [
-    _CategoryQuestion('hazardType', 'What hazard is present?',
-        'For example: damaged streetlight or exposed wire'),
-    _CategoryQuestion('immediateRisk', 'Is there an immediate risk to people?',
-        'Describe who may be affected and why'),
+    _CategoryQuestion(
+      'hazardType',
+      'What hazard is present?',
+      'For example: damaged streetlight or exposed wire',
+    ),
+    _CategoryQuestion(
+      'immediateRisk',
+      'Is there an immediate risk to people?',
+      'Describe who may be affected and why',
+    ),
   ],
   _Category.other: [
-    _CategoryQuestion('otherImpact', 'Who or what is affected?',
-        'Describe the people, property, or area affected'),
+    _CategoryQuestion(
+      'otherImpact',
+      'Who or what is affected?',
+      'Describe the people, property, or area affected',
+    ),
   ],
 };
 
 enum _Category {
   noise('Noise', 'Loud music, noise, and disturbances', 'noise'),
-  garbage('Garbage / Cleanliness', 'Waste, drainage, and sanitation concerns',
-      'garbage'),
+  garbage(
+    'Garbage / Cleanliness',
+    'Waste, drainage, and sanitation concerns',
+    'garbage',
+  ),
   property(
-      'Property Disputes', 'Boundary and neighborhood disputes', 'property'),
+    'Property Disputes',
+    'Boundary and neighborhood disputes',
+    'property',
+  ),
   safety('Safety', 'Hazards and community safety concerns', 'safety'),
   other('Other', 'Concerns not listed in other categories', 'other');
 
@@ -237,31 +267,39 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         );
         return;
       }
-      final missingQuestion = _categoryQuestions.any((question) =>
-          _questionControllers[question.id]?.text.trim().isEmpty ?? true);
+      final missingQuestion = _categoryQuestions.any(
+        (question) =>
+            _questionControllers[question.id]?.text.trim().isEmpty ?? true,
+      );
       if (missingQuestion) {
         setState(() => error = 'Please answer the category questions.');
         return;
       }
       if (evidence.isEmpty) {
-        setState(() => error =
-            'Add a photo, video, or voice note under Supporting evidence.');
+        setState(
+          () => error =
+              'Add a photo, video, or voice note under Supporting evidence.',
+        );
         return;
       }
     }
     if (step == 3) {
       _savingDraft = true;
       try {
-        _submissionReference ??=
-            ComplaintService.newReferenceNumber(DateTime.now());
+        _submissionReference ??= ComplaintService.newReferenceNumber(
+          DateTime.now(),
+        );
         _submissionDate ??= DateTime.now();
         await _writeDraft();
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Could not save this report on your device. Try again.'),
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not save this report on your device. Try again.',
+              ),
+            ),
+          );
         }
         return;
       } finally {
@@ -269,27 +307,28 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       }
       if (!mounted || _ownerId != ResidentSession.instance.userId) return;
       Navigator.pop(
-          context,
-          _ComplaintDraft(
-            referenceNumber: _submissionReference!,
-            submittedAt: _submissionDate!,
-            category: _categoryLabel,
-            description: _complaintDescription,
-            residentName: _value(_ComplaintField.fullName),
-            contactNumber: _value(_ComplaintField.contact),
-            address: _value(_ComplaintField.address),
-            purok: _value(_ComplaintField.purok),
-            incidentDate: DateTime.tryParse(_value(_ComplaintField.date)) ??
-                DateTime.now(),
-            incidentTime: _value(_ComplaintField.time),
-            incidentLocation: _value(_ComplaintField.location),
-            evidence: List.unmodifiable(evidence),
-            answers: {
-              for (final question in _categoryQuestions)
-                question.label: _questionControllers[question.id]!.text.trim(),
-            },
-            location: incidentLocation,
-          ));
+        context,
+        _ComplaintDraft(
+          referenceNumber: _submissionReference!,
+          submittedAt: _submissionDate!,
+          category: _categoryLabel,
+          description: _complaintDescription,
+          residentName: _value(_ComplaintField.fullName),
+          contactNumber: _value(_ComplaintField.contact),
+          address: _value(_ComplaintField.address),
+          purok: _value(_ComplaintField.purok),
+          incidentDate:
+              DateTime.tryParse(_value(_ComplaintField.date)) ?? DateTime.now(),
+          incidentTime: _value(_ComplaintField.time),
+          incidentLocation: _value(_ComplaintField.location),
+          evidence: List.unmodifiable(evidence),
+          answers: {
+            for (final question in _categoryQuestions)
+              question.label: _questionControllers[question.id]!.text.trim(),
+          },
+          location: incidentLocation,
+        ),
+      );
       return;
     }
     FocusScope.of(context).unfocus();
@@ -309,8 +348,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     );
     if (!mounted || date == null) return;
     _incidentDate = date;
-    _fields[_ComplaintField.date]!.text =
-        MaterialLocalizations.of(context).formatMediumDate(date);
+    _fields[_ComplaintField.date]!.text = MaterialLocalizations.of(context)
+        .formatMediumDate(date);
   }
 
   Future<void> _pickTime() async {
@@ -334,7 +373,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     }
     final directory = await getApplicationDocumentsDirectory();
     return File(
-        '${directory.path}/${ResidentSession.draftFileName(_ownerId!)}');
+      '${directory.path}/${ResidentSession.draftFileName(_ownerId!)}',
+    );
   }
 
   Future<void> _restoreDraft() async {
@@ -368,8 +408,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         _otherComplaint.text = savedOther;
       }
       final savedAnswers = data['answers'] as Map<String, dynamic>? ?? {};
-      for (final question
-          in _questionsByCategory.values.expand((items) => items)) {
+      for (final question in _questionsByCategory.values.expand(
+        (items) => items,
+      )) {
         final value = savedAnswers[question.id];
         if (value is String) _questionController(question).text = value;
       }
@@ -392,45 +433,59 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
           (item) => item.name == typeName,
           orElse: () => _EvidenceType.image,
         );
-        evidence.add(_Evidence(
-            path: path, type: type, caption: raw['caption'] as String? ?? ''));
+        evidence.add(
+          _Evidence(
+            path: path,
+            type: type,
+            caption: raw['caption'] as String? ?? '',
+          ),
+        );
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Saved draft restored.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Saved draft restored.')));
       }
     } catch (_) {
       // A corrupt local draft must not prevent a new report from being filed.
     }
   }
+
   Future<void> _writeDraft() async {
     final file = await _draftFile();
-    await file.writeAsString(jsonEncode({
-      if (_submissionReference != null)
-        'submissionReference': _submissionReference,
-      if (_submissionDate != null)
-        'submissionDate': _submissionDate!.toIso8601String(),
-      'category': category?.name,
-      'fields': {
-        for (final field in _ComplaintField.values) field.name: _value(field),
-      },
-      'answers': {
-        for (final question
-            in _questionsByCategory.values.expand((items) => items))
-          question.id: _questionController(question).text.trim(),
-      },
-      if (incidentLocation != null)
-        'location': {
-          'address': incidentLocation!.address,
-          'latitude': incidentLocation!.latitude,
-          'longitude': incidentLocation!.longitude,
+    await file.writeAsString(
+      jsonEncode({
+        if (_submissionReference != null)
+          'submissionReference': _submissionReference,
+        if (_submissionDate != null)
+          'submissionDate': _submissionDate!.toIso8601String(),
+        'category': category?.name,
+        'fields': {
+          for (final field in _ComplaintField.values) field.name: _value(field),
         },
-      'evidence': [
-        for (final item in evidence)
-          {'path': item.path, 'type': item.type.name, 'caption': item.caption},
-      ],
-    }));
+        'answers': {
+          for (final question in _questionsByCategory.values.expand(
+            (items) => items,
+          ))
+            question.id: _questionController(question).text.trim(),
+        },
+        if (incidentLocation != null)
+          'location': {
+            'address': incidentLocation!.address,
+            'latitude': incidentLocation!.latitude,
+            'longitude': incidentLocation!.longitude,
+          },
+        'evidence': [
+          for (final item in evidence)
+            {
+              'path': item.path,
+              'type': item.type.name,
+              'caption': item.caption,
+            },
+        ],
+      }),
+    );
   }
 
   Future<void> _saveDraft() async {
@@ -438,16 +493,20 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       await _writeDraft();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-              'Could not save your draft. Check device storage and try again.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not save your draft. Check device storage and try again.',
+            ),
+          ),
+        );
       }
       return;
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Draft saved on this device.')));
+      const SnackBar(content: Text('Draft saved on this device.')),
+    );
   }
 
   Future<void> _addEvidence([_EvidenceType? cameraType]) async {
@@ -458,14 +517,18 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     try {
       final file = await (switch (cameraType) {
         _EvidenceType.image => picker.pickImage(
-            source: ImageSource.camera, imageQuality: 85, maxWidth: 1600),
+          source: ImageSource.camera,
+          imageQuality: 85,
+          maxWidth: 1600,
+        ),
         _EvidenceType.video => picker.pickVideo(source: ImageSource.camera),
         _ => picker.pickMedia(),
       });
       if (file == null || !mounted) return;
 
       final mimeType = file.mimeType ?? lookupMimeType(file.path);
-      final type = cameraType ??
+      final type =
+          cameraType ??
           switch (mimeType?.split('/').first) {
             'video' => _EvidenceType.video,
             'image' => _EvidenceType.image,
@@ -478,8 +541,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         throw const AuthException('Sign in to attach evidence.');
       }
       final storage = await Directory(
-              '${documents.path}/complaint_evidence/${Uri.encodeComponent(_ownerId!)}')
-          .create(recursive: true);
+        '${documents.path}/complaint_evidence/${Uri.encodeComponent(_ownerId!)}',
+      ).create(recursive: true);
       final attachment = await storage.createTemp('attachment_');
       final name = Uri.file(file.path).pathSegments.last;
       final saved = await File(file.path).copy('${attachment.path}/$name');
@@ -508,16 +571,22 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     if (caption == null || !mounted) return;
     final index = evidence.indexOf(item);
     if (index < 0) return;
-    final updated = _Evidence(path: item.path, type: item.type, caption: caption);
+    final updated = _Evidence(
+      path: item.path,
+      type: item.type,
+      caption: caption,
+    );
     setState(() => evidence[index] = updated);
     try {
       await _writeDraft();
     } catch (_) {
       if (mounted) {
         setState(() => evidence[index] = item);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Could not save the caption. Please try again.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save the caption. Please try again.'),
+          ),
+        );
       }
     }
   }
@@ -531,17 +600,22 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
         if (mounted) {
           setState(() => _recordingEvidence = false);
           if (path != null && await File(path).exists()) {
-            setState(() => evidence.add(
-                _Evidence(path: path, type: _EvidenceType.audio)));
+            setState(
+              () => evidence.add(
+                _Evidence(path: path, type: _EvidenceType.audio),
+              ),
+            );
             await _writeDraft();
           }
         }
       } catch (_) {
         if (mounted) {
           setState(() => _recordingEvidence = false);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Could not save the voice recording. Try again.'),
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not save the voice recording. Try again.'),
+            ),
+          );
         }
       }
       return;
@@ -549,7 +623,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
 
     try {
       if (!await _audioRecorder.hasPermission()) {
-        throw const AuthException('Allow microphone access to record a voice note.');
+        throw const AuthException(
+          'Allow microphone access to record a voice note.',
+        );
       }
       final documents = await getApplicationDocumentsDirectory();
       if (_ownerId == null || _ownerId != ResidentSession.instance.userId) {
@@ -558,7 +634,8 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       final directory = await Directory(
         '${documents.path}/complaint_evidence/${Uri.encodeComponent(_ownerId!)}',
       ).create(recursive: true);
-      final path = '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final path =
+          '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
       await _audioRecorder.start(
         const RecordConfig(encoder: AudioEncoder.aacLc),
         path: path,
@@ -608,11 +685,15 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       localeId = null;
     }
     if (!mounted) return;
-    _showSpeechFallbackNotice(context, localeId, _speechFallbackNoticeShown,
-        () => setState(() => _speechFallbackNoticeShown = true));
+    _showSpeechFallbackNotice(
+      context,
+      localeId,
+      _speechFallbackNoticeShown,
+      () => setState(() => _speechFallbackNoticeShown = true),
+    );
     setState(() => _listeningToDescription = true);
     await _speech.listen(
-      localeId: localeId,
+      listenOptions: stt.SpeechListenOptions(localeId: localeId),
       onResult: (result) {
         final controller = _fields[_ComplaintField.description]!;
         controller.value = controller.value.copyWith(
@@ -627,45 +708,53 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   }
 
   Widget _evidenceSection() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _label('Supporting evidence', 15, bold: true),
+      const SizedBox(height: 4),
+      _label(
+        'Add a photo, video, or voice note as supporting evidence.',
+        11,
+        color: evidence.isEmpty ? Colors.red : _muted,
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          _label('Supporting evidence', 15, bold: true),
-          const SizedBox(height: 4),
-          _label('Add a photo, video, or voice note as supporting evidence.', 11,
-              color: evidence.isEmpty ? Colors.red : _muted),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                  onPressed: _pickingEvidence
-                      ? null
-                      : () => _addEvidence(_EvidenceType.image),
-                  icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                  label: const Text('Photo')),
-              OutlinedButton.icon(
-                  onPressed: _pickingEvidence ? null : () => _addEvidence(),
-                  icon: const Icon(Icons.photo_library_outlined, size: 17),
-                  label: const Text('Gallery')),
-              OutlinedButton.icon(
-                  onPressed: _pickingEvidence
-                      ? null
-                      : () => _addEvidence(_EvidenceType.video),
-                  icon: const Icon(Icons.videocam_outlined, size: 17),
-                  label: const Text('Video')),
-              OutlinedButton.icon(
-                onPressed: _pickingEvidence ? null : _toggleEvidenceRecording,
-                icon: Icon(_recordingEvidence ? Icons.stop : Icons.mic),
-                label: Text(_recordingEvidence
-                    ? 'Stop recording (${_recordingDuration.inMinutes.toString().padLeft(2, '0')}:${(_recordingDuration.inSeconds % 60).toString().padLeft(2, '0')})'
-                    : 'Record voice note'),
-              ),
-            ],
+          OutlinedButton.icon(
+            onPressed: _pickingEvidence
+                ? null
+                : () => _addEvidence(_EvidenceType.image),
+            icon: const Icon(Icons.camera_alt_outlined, size: 17),
+            label: const Text('Photo'),
           ),
-          if (_pickingEvidence) const LinearProgressIndicator(),
+          OutlinedButton.icon(
+            onPressed: _pickingEvidence ? null : () => _addEvidence(),
+            icon: const Icon(Icons.photo_library_outlined, size: 17),
+            label: const Text('Gallery'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _pickingEvidence
+                ? null
+                : () => _addEvidence(_EvidenceType.video),
+            icon: const Icon(Icons.videocam_outlined, size: 17),
+            label: const Text('Video'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _pickingEvidence ? null : _toggleEvidenceRecording,
+            icon: Icon(_recordingEvidence ? Icons.stop : Icons.mic),
+            label: Text(
+              _recordingEvidence
+                  ? 'Stop recording (${_recordingDuration.inMinutes.toString().padLeft(2, '0')}:${(_recordingDuration.inSeconds % 60).toString().padLeft(2, '0')})'
+                  : 'Record voice note',
+            ),
+          ),
         ],
-      );
+      ),
+      if (_pickingEvidence) const LinearProgressIndicator(),
+    ],
+  );
 
   Widget _input(_ComplaintField field, {VoidCallback? onTap}) {
     final optional = field == _ComplaintField.people;
@@ -712,12 +801,15 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                       : TextInputAction.next,
                   maxLines: multiline ? 5 : 1,
                   style: const TextStyle(
-                      color: textColor, fontSize: 13, height: 18 / 13),
+                    color: textColor,
+                    fontSize: 13,
+                    height: 18 / 13,
+                  ),
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (value) =>
                       optional || (value?.trim().isNotEmpty ?? false)
-                          ? null
-                          : 'Required',
+                      ? null
+                      : 'Required',
                   decoration: InputDecoration(
                     hintText: field.hint,
                     hintStyle: const TextStyle(color: Color(0xFF9AA2AC)),
@@ -727,16 +819,20 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                     contentPadding: multiline
                         ? const EdgeInsets.fromLTRB(13, 12, 13, 13)
                         : const EdgeInsets.symmetric(
-                            horizontal: 13, vertical: 14),
+                            horizontal: 13,
+                            vertical: 14,
+                          ),
                     border: multiline ? InputBorder.none : border,
                     enabledBorder: multiline ? InputBorder.none : border,
                     focusedBorder: multiline
                         ? InputBorder.none
                         : border.copyWith(
-                            borderSide: const BorderSide(color: _green)),
+                            borderSide: const BorderSide(color: _green),
+                          ),
                     errorBorder: border.copyWith(
                       borderSide: BorderSide(
-                          color: Theme.of(context).colorScheme.error),
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                     suffixIcon: field == _ComplaintField.description
                         ? IconButton(
@@ -774,35 +870,35 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
   }
 
   Widget _informationForm() => Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    key: _formKey,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _label('Resident information', 15, bold: true),
+        const SizedBox(height: 16),
+        for (final field in _ComplaintField.residentFields) _input(field),
+        const SizedBox(height: 24),
+        _label('Incident details', 15, bold: true),
+        const SizedBox(height: 16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label('Resident information', 15, bold: true),
-            const SizedBox(height: 16),
-            for (final field in _ComplaintField.residentFields) _input(field),
-            const SizedBox(height: 24),
-            _label('Incident details', 15, bold: true),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _input(_ComplaintField.date, onTap: _pickDate)),
-                const SizedBox(width: 12),
-                Expanded(child: _input(_ComplaintField.time, onTap: _pickTime)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _input(_ComplaintField.location, onTap: _pickLocation),
-            _input(_ComplaintField.people),
-            _input(_ComplaintField.description),
-            const SizedBox(height: 14),
-            _categoryQuestionForm(),
-            const SizedBox(height: 22),
-            _evidenceSection(),
+            Expanded(child: _input(_ComplaintField.date, onTap: _pickDate)),
+            const SizedBox(width: 12),
+            Expanded(child: _input(_ComplaintField.time, onTap: _pickTime)),
           ],
         ),
-      );
+        const SizedBox(height: 12),
+        _input(_ComplaintField.location, onTap: _pickLocation),
+        _input(_ComplaintField.people),
+        _input(_ComplaintField.description),
+        const SizedBox(height: 14),
+        _categoryQuestionForm(),
+        const SizedBox(height: 22),
+        _evidenceSection(),
+      ],
+    ),
+  );
 
   String _reviewValue(_ComplaintField field) {
     final value = field == _ComplaintField.description
@@ -866,50 +962,60 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
       }
       if (result.date != null) {
         _incidentDate = result.date;
-        _fields[_ComplaintField.date]!.text =
-            MaterialLocalizations.of(context).formatMediumDate(result.date!);
+        _fields[_ComplaintField.date]!.text = MaterialLocalizations.of(context)
+            .formatMediumDate(result.date!);
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text('Draft prepared as ${suggested.title}. Please review it.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Draft prepared as ${suggested.title}. Please review it.',
+        ),
+      ),
+    );
   }
 
   Widget _categoryQuestionForm() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _label('Category questions', 15, bold: true),
-          const SizedBox(height: 5),
-          _label('These answers help route your report correctly.', 11,
-              color: _muted),
-          const SizedBox(height: 14),
-          for (final question in _categoryQuestions) ...[
-            _label(question.label, 12, bold: true),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _questionController(question),
-              textCapitalization: TextCapitalization.sentences,
-              validator: (value) =>
-                  value?.trim().isNotEmpty == true ? null : 'Required',
-              decoration: InputDecoration(
-                hintText: question.hint,
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE5E9EC))),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE5E9EC))),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: _green)),
-              ),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _label('Category questions', 15, bold: true),
+      const SizedBox(height: 5),
+      _label(
+        'These answers help route your report correctly.',
+        11,
+        color: _muted,
+      ),
+      const SizedBox(height: 14),
+      for (final question in _categoryQuestions) ...[
+        _label(question.label, 12, bold: true),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _questionController(question),
+          textCapitalization: TextCapitalization.sentences,
+          validator: (value) =>
+              value?.trim().isNotEmpty == true ? null : 'Required',
+          decoration: InputDecoration(
+            hintText: question.hint,
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE5E9EC)),
             ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      );
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE5E9EC)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _green),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ],
+  );
 
   Widget _reviewRow(String label, String value, {bool italic = false}) =>
       Padding(
@@ -918,20 +1024,24 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Text(label,
-                  style: const TextStyle(fontSize: 12, color: _muted)),
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 12, color: _muted),
+              ),
             ),
             const SizedBox(width: 12),
             Flexible(
-              child: Text(value,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.35,
-                    color: italic ? const Color(0xFF9AA2AC) : _ink,
-                    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-                    fontWeight: italic ? FontWeight.w400 : FontWeight.w600,
-                  )),
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: italic ? const Color(0xFF9AA2AC) : _ink,
+                  fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+                  fontWeight: italic ? FontWeight.w400 : FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -941,83 +1051,92 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
     required String title,
     required VoidCallback onEdit,
     required Widget child,
-  }) =>
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFECEFF1)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0A1A0A3D),
-              blurRadius: 10,
-              offset: Offset(0, 4),
-            ),
-          ],
+  }) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFECEFF1)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0A1A0A3D),
+          blurRadius: 10,
+          offset: Offset(0, 4),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(title.toUpperCase(),
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.05,
-                      )),
+            Expanded(
+              child: Text(
+                title.toUpperCase(),
+                style: const TextStyle(
+                  color: _muted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.05,
                 ),
-                TextButton(
-                  onPressed: onEdit,
-                  style: TextButton.styleFrom(
-                    foregroundColor: _green,
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text('Edit',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 8),
-            child,
+            TextButton(
+              onPressed: onEdit,
+              style: TextButton.styleFrom(
+                foregroundColor: _green,
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Edit',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
           ],
         ),
-      );
+        const SizedBox(height: 8),
+        child,
+      ],
+    ),
+  );
 
   Widget _reviewDetails(List<(String, String, bool)> rows) => Column(
-        children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0)
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F3F5)),
-            _reviewRow(rows[i].$1, rows[i].$2, italic: rows[i].$3),
-          ],
-        ],
-      );
+    children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0)
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF1F3F5)),
+        _reviewRow(rows[i].$1, rows[i].$2, italic: rows[i].$3),
+      ],
+    ],
+  );
 
   Widget _reviewStep() {
-    final categoryData =
-        _Category.values.firstWhere((value) => value.title == _categoryLabel);
+    final categoryData = _Category.values.firstWhere(
+      (value) => value.title == _categoryLabel,
+    );
     final description = _reviewValue(_ComplaintField.description);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('STEP 3 OF 3',
-            style: TextStyle(
-                color: _green,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.3)),
+        const Text(
+          'STEP 3 OF 3',
+          style: TextStyle(
+            color: _green,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.3,
+          ),
+        ),
         const SizedBox(height: 8),
         _label('Review & Submit', 24, bold: true),
         const SizedBox(height: 6),
-        _label('Please review your details before submitting.', 14,
-            color: _muted),
+        _label(
+          'Please review your details before submitting.',
+          14,
+          color: _muted,
+        ),
         const SizedBox(height: 20),
         _reviewCard(
           title: 'Complaint Category',
@@ -1029,8 +1148,9 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFF3E8FF),
-                    borderRadius: BorderRadius.circular(12)),
+                  color: const Color(0xFFF3E8FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: _icon('filing_${categoryData.icon}', 19, _green),
               ),
               const SizedBox(width: 12),
@@ -1060,13 +1180,13 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                 (
                   'Date & Time',
                   '${_reviewValue(_ComplaintField.date)} • ${_reviewValue(_ComplaintField.time)}',
-                  false
+                  false,
                 ),
                 ('Location', _reviewValue(_ComplaintField.location), false),
                 (
                   'Persons Involved',
                   _reviewValue(_ComplaintField.people),
-                  _value(_ComplaintField.people).isEmpty
+                  _value(_ComplaintField.people).isEmpty,
                 ),
               ]),
               const Divider(height: 1, thickness: 1, color: Color(0xFFF1F3F5)),
@@ -1075,12 +1195,19 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Description',
-                        style: TextStyle(fontSize: 12, color: _muted)),
+                    const Text(
+                      'Description',
+                      style: TextStyle(fontSize: 12, color: _muted),
+                    ),
                     const SizedBox(height: 5),
-                    Text(description,
-                        style: const TextStyle(
-                            color: _ink, fontSize: 12.5, height: 1.4)),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
                     if (evidence.isNotEmpty)
                       _EvidencePreviews(
                         items: evidence,
@@ -1122,9 +1249,10 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
               const SizedBox(width: 9),
               Expanded(
                 child: _label(
-                    'Your complaint will be reviewed by Barangay Officials. Your personal information is kept confidential.',
-                    12.5,
-                    color: _green),
+                  'Your complaint will be reviewed by Barangay Officials. Your personal information is kept confidential.',
+                  12.5,
+                  color: _green,
+                ),
               ),
             ],
           ),
@@ -1135,198 +1263,208 @@ class _SubmitComplaintState extends State<_SubmitComplaint> {
 
   @override
   Widget build(BuildContext context) => PopScope<_ComplaintDraft>(
-        canPop: step == 1,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped) back();
-        },
-        child: Scaffold(
-          backgroundColor: _background,
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            centerTitle: true,
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            toolbarHeight: 68,
-            leadingWidth: 72,
-            leading: Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: IconButton(
-                  tooltip: 'Back',
-                  onPressed: back,
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(40),
-                    backgroundColor: const Color(0xFFF0F4F2),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: _icon('filing_back', 20, _ink),
+    canPop: step == 1,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) back();
+    },
+    child: Scaffold(
+      backgroundColor: _background,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        toolbarHeight: 68,
+        leadingWidth: 72,
+        leading: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              tooltip: 'Back',
+              onPressed: back,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(40),
+                backgroundColor: const Color(0xFFF0F4F2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-            ),
-            title: _label('Submit a Complaint', 17, bold: true),
-          ),
-          body: SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              key: ValueKey(step),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Progress(step: step),
-                  const SizedBox(height: 24),
-                  if (step != 3) ...[
-                    Text('STEP $step OF 3',
-                        style: const TextStyle(
-                          color: _green,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.3,
-                        )),
-                    const SizedBox(height: 8),
-                    _label(
-                        [
-                          'What can we help with?',
-                          'Complaint information',
-                        ][step - 1],
-                        24,
-                        bold: true),
-                    const SizedBox(height: 8),
-                  ],
-                  if (step == 1) ...[
-                    _label(
-                        'Select the category that best describes your concern.',
-                        14,
-                        color: _muted),
-                    const SizedBox(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: _openAssistant,
-                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: const Text('Describe with guided assistant'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _green,
-                        minimumSize: const Size.fromHeight(46),
-                        side: const BorderSide(color: Color(0xFFE9D5FF)),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    for (final option in _Category.values) ...[
-                      if (option != _Category.noise) const SizedBox(height: 12),
-                      _CategoryCard(
-                        option: option,
-                        selected: category == option,
-                        onTap: () => setState(() {
-                          category = option;
-                          error = null;
-                        }),
-                      ),
-                    ],
-                    if (category == _Category.other) ...[
-                      const SizedBox(height: 16),
-                      _label('Specify your complaint', 12, bold: true),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _otherComplaint,
-                        maxLines: 3,
-                        textCapitalization: TextCapitalization.sentences,
-                        onChanged: (_) {
-                          if (error != null) setState(() => error = null);
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Describe the complaint you want to report',
-                          filled: true,
-                          fillColor: Colors.white,
-                          contentPadding:
-                              const EdgeInsets.fromLTRB(13, 12, 13, 13),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                const BorderSide(color: Color(0xFFE5E9EC)),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                const BorderSide(color: Color(0xFFE5E9EC)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _green),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (step == 2) ...[
-                    const Text('Provide complete and accurate information.',
-                        style: TextStyle(fontSize: 14, color: _muted)),
-                    const SizedBox(height: 28),
-                    _informationForm(),
-                  ],
-                  if (step == 3) _reviewStep(),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(error!,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error)),
-                      ),
-                    ),
-                  const SizedBox(height: 28),
-                  OutlinedButton.icon(
-                    onPressed: _saveDraft,
-                    icon: const Icon(Icons.save_outlined, size: 18),
-                    label: const Text('Save draft on this device'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _green,
-                      minimumSize: const Size.fromHeight(48),
-                      side: const BorderSide(color: Color(0xFFE9D5FF)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: advance,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _green,
-                      minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (step == 3) ...[
-                          const Icon(Icons.send_outlined,
-                              size: 18, color: Colors.white),
-                          const SizedBox(width: 8),
-                        ],
-                        _label(
-                          [
-                            'Continue',
-                            'Review Complaint',
-                            'Submit Complaint'
-                          ][step - 1],
-                          14,
-                          color: Colors.white,
-                          bold: true,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              icon: _icon('filing_back', 20, _ink),
             ),
           ),
         ),
-      );
+        title: _label('Submit a Complaint', 17, bold: true),
+      ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          key: ValueKey(step),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Progress(step: step),
+              const SizedBox(height: 24),
+              if (step != 3) ...[
+                Text(
+                  'STEP $step OF 3',
+                  style: const TextStyle(
+                    color: _green,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _label(
+                  ['What can we help with?', 'Complaint information'][step - 1],
+                  24,
+                  bold: true,
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (step == 1) ...[
+                _label(
+                  'Select the category that best describes your concern.',
+                  14,
+                  color: _muted,
+                ),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  onPressed: _openAssistant,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  label: const Text('Describe with guided assistant'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _green,
+                    minimumSize: const Size.fromHeight(46),
+                    side: const BorderSide(color: Color(0xFFE9D5FF)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                for (final option in _Category.values) ...[
+                  if (option != _Category.noise) const SizedBox(height: 12),
+                  _CategoryCard(
+                    option: option,
+                    selected: category == option,
+                    onTap: () => setState(() {
+                      category = option;
+                      error = null;
+                    }),
+                  ),
+                ],
+                if (category == _Category.other) ...[
+                  const SizedBox(height: 16),
+                  _label('Specify your complaint', 12, bold: true),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _otherComplaint,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) {
+                      if (error != null) setState(() => error = null);
+                    },
+                    decoration: InputDecoration(
+                      hintText: 'Describe the complaint you want to report',
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE5E9EC)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE5E9EC)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: _green),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+              if (step == 2) ...[
+                const Text(
+                  'Provide complete and accurate information.',
+                  style: TextStyle(fontSize: 14, color: _muted),
+                ),
+                const SizedBox(height: 28),
+                _informationForm(),
+              ],
+              if (step == 3) _reviewStep(),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 28),
+              OutlinedButton.icon(
+                onPressed: _saveDraft,
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Save draft on this device'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _green,
+                  minimumSize: const Size.fromHeight(48),
+                  side: const BorderSide(color: Color(0xFFE9D5FF)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: advance,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _green,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (step == 3) ...[
+                      const Icon(
+                        Icons.send_outlined,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _label(
+                      [
+                        'Continue',
+                        'Review Complaint',
+                        'Submit Complaint',
+                      ][step - 1],
+                      14,
+                      color: Colors.white,
+                      bold: true,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _ComplaintSubmitted extends StatelessWidget {
@@ -1347,192 +1485,209 @@ class _ComplaintSubmitted extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: _background,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 40, 24, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 4),
-                Center(
-                  child: Container(
-                    width: 96,
-                    height: 96,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFE6F4EC),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: _green,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.check,
-                          color: Colors.white, size: 34),
+    backgroundColor: _background,
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 40, 24, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            Center(
+              child: Container(
+                width: 96,
+                height: 96,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE6F4EC),
+                  shape: BoxShape.circle,
+                ),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: _green,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.check, color: Colors.white, size: 34),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Complaint Submitted',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _ink,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Your concern has been recorded and will be reviewed by Barangay Officials.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _muted, fontSize: 14, height: 1.45),
+            ),
+            const SizedBox(height: 24),
+            _successCard(
+              child: Column(
+                children: [
+                  const Text(
+                    'REFERENCE NUMBER',
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.15,
                     ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'Complaint Submitted',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Your concern has been recorded and will be reviewed by Barangay Officials.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: _muted, fontSize: 14, height: 1.45),
-                ),
-                const SizedBox(height: 24),
-                _successCard(
-                  child: Column(
-                    children: [
-                      const Text('REFERENCE NUMBER',
-                          style: TextStyle(
-                              color: _muted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.15)),
-                      const SizedBox(height: 8),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () async {
-                          await Clipboard.setData(
-                              ClipboardData(text: ticket.id));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Copied!')));
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(ticket.id,
-                              style: const TextStyle(
-                                  color: _green,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: .45)),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      await Clipboard.setData(ClipboardData(text: ticket.id));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Copied!')),
+                        );
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        ticket.id,
+                        style: const TextStyle(
+                          color: _green,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .45,
                         ),
                       ),
-                      const SizedBox(height: 7),
-                      const Text(
-                          'Save this reference number to track your complaint.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: _muted, fontSize: 12)),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                _successCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _label('What happens next?', 15, bold: true),
-                      const SizedBox(height: 16),
-                      for (final entry in const [
-                        'Barangay Officials will review your complaint.',
-                        'You will receive notifications as the status updates.',
-                        'You can track progress anytime from My Complaints.',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 24,
-                                height: 24,
-                                alignment: Alignment.center,
-                                decoration: const BoxDecoration(
-                                    color: Color(0xFFF3E8FF),
-                                    shape: BoxShape.circle),
-                                child: Text(
-                                    '${const [
-                                          'Barangay Officials will review your complaint.',
-                                          'You will receive notifications as the status updates.',
-                                          'You can track progress anytime from My Complaints.',
-                                        ].indexOf(entry) + 1}',
-                                    style: const TextStyle(
-                                        color: _green,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Save this reference number to track your complaint.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _successCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _label('What happens next?', 15, bold: true),
+                  const SizedBox(height: 16),
+                  for (final entry in const [
+                    'Barangay Officials will review your complaint.',
+                    'You will receive notifications as the status updates.',
+                    'You can track progress anytime from My Complaints.',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF3E8FF),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              '${const ['Barangay Officials will review your complaint.', 'You will receive notifications as the status updates.', 'You can track progress anytime from My Complaints.'].indexOf(entry) + 1}',
+                              style: const TextStyle(
+                                color: _green,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(entry,
-                                      style: const TextStyle(
-                                          color: Color(0xFF4A5158),
-                                          fontSize: 13,
-                                          height: 1.35)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                entry,
+                                style: const TextStyle(
+                                  color: Color(0xFF4A5158),
+                                  fontSize: 13,
+                                  height: 1.35,
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: () => _close(context, onTrack),
-                  icon: const Icon(Icons.search, size: 19),
-                  label: const Text('Track My Complaint'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _green,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(52),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => _close(context, onHome),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _ink,
-                    backgroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(52),
-                    side: const BorderSide(color: Color(0xFFDCE3E0)),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  child: const Text('Return to Home'),
-                ),
-              ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ),
-      );
-
-  Widget _successCard({required Widget child}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFECEFF1)),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x0A1A0A3D), blurRadius: 12, offset: Offset(0, 4))
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _close(context, onTrack),
+              icon: const Icon(Icons.search, size: 19),
+              label: const Text('Track My Complaint'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _green,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => _close(context, onHome),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _ink,
+                backgroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(52),
+                side: const BorderSide(color: Color(0xFFDCE3E0)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: const Text('Return to Home'),
+            ),
           ],
         ),
-        child: child,
-      );
+      ),
+    ),
+  );
+
+  Widget _successCard({required Widget child}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFFECEFF1)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0A1A0A3D),
+          blurRadius: 12,
+          offset: Offset(0, 4),
+        ),
+      ],
+    ),
+    child: child,
+  );
 }
 
 class _Progress extends StatelessWidget {
@@ -1540,28 +1695,40 @@ class _Progress extends StatelessWidget {
   final int step;
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
         for (int i = 1; i <= 3; i++) ...[
           if (i > 1)
             Container(
-                width: 58,
-                height: 2,
-                color: i - 1 <= step ? _green : const Color(0xFFE2E6E9)),
+              width: 58,
+              height: 2,
+              color: i - 1 <= step ? _green : const Color(0xFFE2E6E9),
+            ),
           Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i <= step ? _green : Colors.white,
-                  border: Border.all(
-                      color: i <= step ? _green : const Color(0xFFD5DCE0))),
-              child: i < step
-                  ? const Icon(Icons.check, size: 14, color: Colors.white)
-                  : _label('$i', 12,
-                      color: i == step ? Colors.white : _muted, bold: true)),
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i <= step ? _green : Colors.white,
+              border: Border.all(
+                color: i <= step ? _green : const Color(0xFFD5DCE0),
+              ),
+            ),
+            child: i < step
+                ? const Icon(Icons.check, size: 14, color: Colors.white)
+                : _label(
+                    '$i',
+                    12,
+                    color: i == step ? Colors.white : _muted,
+                    bold: true,
+                  ),
+          ),
         ],
-      ]));
+      ],
+    ),
+  );
 }
 
 class _AssistantResult {
@@ -1659,11 +1826,15 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       localeId = null;
     }
     if (!mounted) return;
-    _showSpeechFallbackNotice(context, localeId, _speechFallbackNoticeShown,
-        () => setState(() => _speechFallbackNoticeShown = true));
+    _showSpeechFallbackNotice(
+      context,
+      localeId,
+      _speechFallbackNoticeShown,
+      () => setState(() => _speechFallbackNoticeShown = true),
+    );
     setState(() => _listening = true);
     await _speech.listen(
-      localeId: localeId,
+      listenOptions: stt.SpeechListenOptions(localeId: localeId),
       onResult: (result) {
         _controller.value = _controller.value.copyWith(
           text: result.recognizedWords,
@@ -1743,10 +1914,9 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
         }
       }
       if (aiReply == null && !_aiFallbackNoticeShown) {
-        _messages.add(_AssistantMessage(
-          _tr('assistantOffline'),
-          fromUser: false,
-        ));
+        _messages.add(
+          _AssistantMessage(_tr('assistantOffline'), fromUser: false),
+        );
         _aiFallbackNoticeShown = true;
       }
     }
@@ -1757,10 +1927,9 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       _answers['location'] = guessedLocation;
     }
     if (!hadLocation && (_answers['location'] ?? '').trim().isNotEmpty) {
-      _messages.add(_AssistantMessage(
-        _tr('assistantFoundLocation'),
-        fromUser: false,
-      ));
+      _messages.add(
+        _AssistantMessage(_tr('assistantFoundLocation'), fromUser: false),
+      );
     }
     _askForNextMissingDetail(acknowledgement: aiReply?.reply);
     setState(() => _thinking = false);
@@ -1781,12 +1950,11 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
 
   List<Map<String, String>> _recentConversation() {
     final currentMessageIndex = _messages.length - 1;
-    final firstMessageIndex =
-        currentMessageIndex > 3 ? currentMessageIndex - 3 : 0;
+    final firstMessageIndex = currentMessageIndex > 3
+        ? currentMessageIndex - 3
+        : 0;
     return [
-      for (var index = firstMessageIndex;
-          index < currentMessageIndex;
-          index++)
+      for (var index = firstMessageIndex; index < currentMessageIndex; index++)
         {
           'role': _messages[index].fromUser ? 'user' : 'assistant',
           'content': _messages[index].text.length <= 240
@@ -1797,27 +1965,27 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
   }
 
   bool _isUnknownAnswer(String answer) => const {
-        'no',
-        'hindi',
-        'wala',
-        'dili',
-        'unknown',
-        'not sure',
-        'not known',
-        'n/a',
-        'none',
-        "don't know",
-        'not applicable',
-        'i do not know',
-        'hindi ko alam',
-        'di ko alam',
-        'hindi alam',
-        'dili ko kahibalo',
-        'dili ko sure',
-        'wala ko kabalo',
-        'wala ko kahibalo',
-        'ambot',
-      }.contains(answer.trim().toLowerCase());
+    'no',
+    'hindi',
+    'wala',
+    'dili',
+    'unknown',
+    'not sure',
+    'not known',
+    'n/a',
+    'none',
+    "don't know",
+    'not applicable',
+    'i do not know',
+    'hindi ko alam',
+    'di ko alam',
+    'hindi alam',
+    'dili ko kahibalo',
+    'dili ko sure',
+    'wala ko kabalo',
+    'wala ko kahibalo',
+    'ambot',
+  }.contains(answer.trim().toLowerCase());
 
   String? _extractLocationMention(String description) {
     final patterns = [
@@ -1835,11 +2003,14 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       for (final match in pattern.allMatches(description)) {
         final place = match.group(1)?.trim();
         if (place == null ||
-            RegExp(r'^(?:night|morning|evening|noon|midnight)\b',
-                    caseSensitive: false)
-                .hasMatch(place) ||
-            RegExp(r'^(?:around|about)\s+\d', caseSensitive: false)
-                .hasMatch(place) ||
+            RegExp(
+              r'^(?:night|morning|evening|noon|midnight)\b',
+              caseSensitive: false,
+            ).hasMatch(place) ||
+            RegExp(
+              r'^(?:around|about)\s+\d',
+              caseSensitive: false,
+            ).hasMatch(place) ||
             _extractTime(place) != null) {
           continue;
         }
@@ -1856,7 +2027,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     if (!_answers.containsKey('location')) {
       _currentQuestion = 'location';
       _messages.add(
-          _AssistantMessage(_tr('assistantLocation'), fromUser: false));
+        _AssistantMessage(_tr('assistantLocation'), fromUser: false),
+      );
       return;
     }
 
@@ -1872,21 +2044,23 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       final prompt = dateMissing && timeMissing
           ? _tr('assistantDateTime')
           : dateMissing
-              ? _tr('assistantDateOnly')
-              : _tr('assistantTimeOnly');
+          ? _tr('assistantDateOnly')
+          : _tr('assistantTimeOnly');
       _messages.add(_AssistantMessage(prompt, fromUser: false));
       return;
     }
 
     _currentQuestion = null;
-    _messages.add(_AssistantMessage(_tr('assistantReadyToReview'),
-        fromUser: false));
+    _messages.add(
+      _AssistantMessage(_tr('assistantReadyToReview'), fromUser: false),
+    );
   }
 
   _Category _category() {
     if (_categoryOverride != null) return _categoryOverride!;
-    final title =
-        ComplaintCategoryClassifier.classify(_answers['description'] ?? '');
+    final title = ComplaintCategoryClassifier.classify(
+      _answers['description'] ?? '',
+    );
     return _Category.values.firstWhere((value) => value.title == title);
   }
 
@@ -1896,8 +2070,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
       caseSensitive: false,
     ).firstMatch(value);
     if (match == null) {
-      final twentyFourHour =
-          RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b').firstMatch(value);
+      final twentyFourHour = RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b')
+          .firstMatch(value);
       if (twentyFourHour == null) return null;
       return '${twentyFourHour.group(1)!.padLeft(2, '0')}:${twentyFourHour.group(2)}';
     }
@@ -1943,7 +2117,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     final month = months[match.group(1)!.toLowerCase()];
     if (month == null) return null;
     return DateTime.tryParse(
-        '${match.group(3)}-${month.toString().padLeft(2, '0')}-${match.group(2)!.padLeft(2, '0')}');
+      '${match.group(3)}-${month.toString().padLeft(2, '0')}-${match.group(2)!.padLeft(2, '0')}',
+    );
   }
 
   void _confirm() {
@@ -1962,9 +2137,11 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
         people: (_answers['people']?.trim().isEmpty ?? true)
             ? null
             : _answers['people'],
-        time: _extractTime(_answers['frequency'] ?? '') ??
+        time:
+            _extractTime(_answers['frequency'] ?? '') ??
             _extractTime(_answers['description'] ?? ''),
-        date: _extractDate(_answers['frequency'] ?? '') ??
+        date:
+            _extractDate(_answers['frequency'] ?? '') ??
             _extractDate(_answers['description'] ?? ''),
       ),
     );
@@ -1984,17 +2161,23 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
             child: Column(
               children: [
-                Row(children: [
+                Row(
+                  children: [
                     const Expanded(
-                    child: Text('Guided complaint assistant',
+                      child: Text(
+                        'Guided complaint assistant',
                         style: TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.w600)),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ]),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
                 Expanded(
                   child: ListView.builder(
                     controller: _scrollController,
@@ -2006,7 +2189,9 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: const Color(0xFFF3F4F6),
                               borderRadius: BorderRadius.circular(16),
@@ -2018,7 +2203,8 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2),
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 Text(_tr('assistantThinking')),
@@ -2063,21 +2249,28 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                         DropdownButtonFormField<_Category>(
                           initialValue: _category(),
                           decoration: const InputDecoration(
-                              labelText: 'Suggested category'),
+                            labelText: 'Suggested category',
+                          ),
                           items: _Category.values
-                              .map((item) => DropdownMenuItem(
-                                  value: item, child: Text(item.title)))
+                              .map(
+                                (item) => DropdownMenuItem(
+                                  value: item,
+                                  child: Text(item.title),
+                                ),
+                              )
                               .toList(),
-                          onChanged: (value) => setState(
-                              () => _categoryOverride = value),
+                          onChanged: (value) =>
+                              setState(() => _categoryOverride = value),
                         ),
                         for (final question in _reviewFields)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: TextFormField(
-                              key: ValueKey(question.$1 == 'location'
-                                  ? 'location-$_locationRevision'
-                                  : question.$1),
+                              key: ValueKey(
+                                question.$1 == 'location'
+                                    ? 'location-$_locationRevision'
+                                    : question.$1,
+                              ),
                               initialValue: _answers[question.$1] ?? '',
                               decoration: InputDecoration(
                                 labelText: question.$2,
@@ -2096,51 +2289,58 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
                       ],
                     ),
                   ),
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      enabled: !complete && !_thinking,
-                      minLines: 1,
-                      maxLines: 3,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Type your answer...',
-                        border: UnderlineInputBorder(),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        enabled: !complete && !_thinking,
+                        minLines: 1,
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          hintText: 'Type your answer...',
+                          border: UnderlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => _send(),
                       ),
-                      onSubmitted: (_) => _send(),
                     ),
-                  ),
-                  if (_currentQuestion == 'location')
+                    if (_currentQuestion == 'location')
+                      IconButton(
+                        tooltip: _tr('chooseLocationOnMap'),
+                        onPressed: _thinking ? null : _chooseLocation,
+                        icon: const Icon(Icons.map_outlined, color: _green),
+                      ),
                     IconButton(
-                      tooltip: _tr('chooseLocationOnMap'),
-                      onPressed: _thinking ? null : _chooseLocation,
-                      icon: const Icon(Icons.map_outlined, color: _green),
+                      tooltip:
+                          '${_tr('voiceLanguageFollowsApp')} (${AppLanguageController.instance.current.label})',
+                      onPressed: complete || _thinking ? null : _toggleSpeech,
+                      icon: Icon(
+                        _listening ? Icons.stop : Icons.mic_none,
+                        color: _listening ? Colors.red : _green,
+                      ),
                     ),
-                  IconButton(
-                    tooltip:
-                        '${_tr('voiceLanguageFollowsApp')} (${AppLanguageController.instance.current.label})',
-                    onPressed: complete || _thinking ? null : _toggleSpeech,
-                    icon: Icon(
-                      _listening ? Icons.stop : Icons.mic_none,
-                      color: _listening ? Colors.red : _green,
-                    ),
-                  ),
-                  IconButton(
+                    IconButton(
                       onPressed: complete || _thinking ? null : _send,
-                      icon: const Icon(Icons.send, color: _green)),
-                ]),
+                      icon: const Icon(Icons.send, color: _green),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: complete ? _confirm : null,
-                    child: const Text('Confirm and prepare report'),
-                  ),
-                ]),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: complete ? _confirm : null,
+                      child: const Text('Confirm and prepare report'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -2149,63 +2349,83 @@ class _GuidedAssistantDialogState extends State<_GuidedAssistantDialog> {
     );
   }
 }
+
 class _CategoryCard extends StatelessWidget {
-  const _CategoryCard(
-      {required this.option, required this.selected, required this.onTap});
+  const _CategoryCard({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
   final _Category option;
   final bool selected;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Semantics(
-      checked: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-          color: selected ? const Color(0xFFFCF9FF) : Colors.white,
-          clipBehavior: Clip.antiAlias,
-          elevation: 1,
-          shadowColor: const Color(0x126D28D9),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                  color: selected ? _green : const Color(0xFFECEFF1),
-                  width: selected ? 1.5 : 1)),
-          child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(children: [
-                    Container(
-                        width: 44,
-                        height: 44,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                            color: const Color(0xFFF3E8FF),
-                            borderRadius: BorderRadius.circular(12)),
-                        child: _icon('filing_${option.icon}', 20, _green)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          _label(option.title, 14, bold: true),
-                          const SizedBox(height: 3),
-                          _label(option.subtitle, 11, color: _muted),
-                        ])),
-                    const SizedBox(width: 8),
-                    Container(
-                        width: 20,
-                        height: 20,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: selected ? _green : Colors.white,
-                            border: Border.all(
-                                color:
-                                    selected ? _green : const Color(0xFFCFD6DC),
-                                width: 1.5)),
-                        child: selected
-                            ? const CircleAvatar(
-                                radius: 4, backgroundColor: Colors.white)
-                            : null),
-                  ])))));
+    checked: selected,
+    inMutuallyExclusiveGroup: true,
+    child: Material(
+      color: selected ? const Color(0xFFFCF9FF) : Colors.white,
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      shadowColor: const Color(0x126D28D9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? _green : const Color(0xFFECEFF1),
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3E8FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: _icon('filing_${option.icon}', 20, _green),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _label(option.title, 14, bold: true),
+                    const SizedBox(height: 3),
+                    _label(option.subtitle, 11, color: _muted),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? _green : Colors.white,
+                  border: Border.all(
+                    color: selected ? _green : const Color(0xFFCFD6DC),
+                    width: 1.5,
+                  ),
+                ),
+                child: selected
+                    ? const CircleAvatar(
+                        radius: 4,
+                        backgroundColor: Colors.white,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
