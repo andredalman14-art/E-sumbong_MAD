@@ -1,5 +1,32 @@
 part of 'dashboard.dart';
 
+class _LiveProfile extends StatefulWidget {
+  const _LiveProfile(
+      {super.key,
+      required this.ownerId,
+      required this.service,
+      required this.builder});
+  final String? ownerId;
+  final ResidencyVerificationService service;
+  final Widget Function(String?) builder;
+
+  @override
+  State<_LiveProfile> createState() => _LiveProfileState();
+}
+
+class _LiveProfileState extends State<_LiveProfile> {
+  late final status = widget.ownerId == null
+      ? null
+      : widget.service.watchStatus(widget.ownerId!);
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<String?>(
+        stream: status,
+        builder: (_, snapshot) => widget
+            .builder(snapshot.hasError ? 'Status unavailable' : snapshot.data),
+      );
+}
+
 Widget _profileAvatar(String? imagePath, double size,
     {Color? placeholderBackground, Color? placeholderIcon}) {
   final hasImage = imagePath != null && imagePath.isNotEmpty;
@@ -29,10 +56,12 @@ Widget _profileAvatar(String? imagePath, double size,
 class _Profile extends StatelessWidget {
   const _Profile(
       {required this.account,
+      required this.verificationStatus,
       required this.onReports,
       required this.onAccountChanged,
       required this.onSignOut});
   final ResidentAccount account;
+  final String? verificationStatus;
   final VoidCallback onReports;
   final VoidCallback onAccountChanged;
   final VoidCallback onSignOut;
@@ -69,6 +98,10 @@ class _Profile extends StatelessWidget {
 
   Widget _header(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final verified = verificationStatus == 'Approved' ||
+        (verificationStatus == null && account.isVerified);
+    final status =
+        verified ? 'Verified Resident' : verificationStatus ?? 'Not verified';
     return Container(
       padding: EdgeInsets.fromLTRB(20, top + 18, 20, 22),
       decoration: const BoxDecoration(
@@ -96,26 +129,19 @@ class _Profile extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                      color: account.isVerified
+                      color: verified
                           ? Colors.white.withValues(alpha: .18)
                           : const Color(0x33F59E0B),
                       borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(
-                        account.isVerified ? Icons.verified : Icons.access_time,
-                        color: account.isVerified
-                            ? Colors.white
-                            : const Color(0xFFFFD58A),
+                    Icon(verified ? Icons.verified : Icons.info_outline,
+                        color:
+                            verified ? Colors.white : const Color(0xFFFFD58A),
                         size: 14),
                     const SizedBox(width: 5),
-                    _label(
-                        account.isVerified
-                            ? 'Verified Resident'
-                            : 'Pending Review',
-                        10,
-                        color: account.isVerified
-                            ? Colors.white
-                            : const Color(0xFFFFD58A),
+                    _label(status, 10,
+                        color:
+                            verified ? Colors.white : const Color(0xFFFFD58A),
                         bold: true),
                   ]),
                 ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:baryolink_auth/services/auth_service.dart';
@@ -56,6 +57,26 @@ void main() {
         (await database.doc('users/alice/verificationRequests/current').get())
             .data()!['status'],
         'Pending Review');
+  });
+  test('profile observes personnel decisions and a corrected submission',
+      () async {
+    final status = StreamIterator(service.watchStatus('alice'));
+    addTearDown(status.cancel);
+    Future<void> expectStatus(String? label) async {
+      expect(await status.moveNext(), isTrue);
+      expect(status.current, label);
+    }
+
+    final request = database.doc('users/alice/verificationRequests/current');
+    await expectStatus(null);
+    await submit();
+    await expectStatus('Pending Review');
+    await request.update({'status': 'Rejected'});
+    await expectStatus('Rejected');
+    await submit();
+    await expectStatus('Pending Review');
+    await request.update({'status': 'Approved'});
+    await expectStatus('Approved');
   });
   test('rejects signed-out and switched sessions', () async {
     ResidentSession.instance.setAccount('bob', ResidentAccount.empty);

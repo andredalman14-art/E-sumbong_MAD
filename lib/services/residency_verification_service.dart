@@ -43,6 +43,14 @@ class ResidencyVerificationService {
   final FirebaseAuth? _auth;
   final FirebaseFirestore? _firestore;
 
+  Stream<String?> watchStatus(String uid) async* {
+    if ((_auth ?? FirebaseAuth.instance).currentUser?.uid != uid) return;
+    yield* (_firestore ?? FirebaseFirestore.instance)
+        .doc('users/$uid/verificationRequests/current')
+        .snapshots()
+        .map((snapshot) => snapshot.data()?['status'] as String?);
+  }
+
   Future<void> submit(
       {required String fullName,
       required String contact,

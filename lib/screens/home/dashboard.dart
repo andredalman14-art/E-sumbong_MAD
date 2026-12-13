@@ -414,12 +414,17 @@ class _DashboardState extends State<Dashboard> {
       service: widget.verificationService ?? ResidencyVerificationService(),
       pickImage: widget.pickVerificationImage);
 
-  Widget profile() => _Profile(
-        account: ResidentSession.instance.account,
-        onReports: reports,
-        onAccountChanged: () => setState(() {}),
-        onSignOut: _signOut,
-      );
+  Widget profile() => _LiveProfile(
+      key: ValueKey(_ownerId),
+      ownerId: _ownerId,
+      service: widget.verificationService ?? ResidencyVerificationService(),
+      builder: (status) => _Profile(
+            verificationStatus: status,
+            account: ResidentSession.instance.account,
+            onReports: reports,
+            onAccountChanged: () => setState(() {}),
+            onSignOut: _signOut,
+          ));
 
   Widget complaints() {
     final results = tickets.where((t) =>
@@ -545,9 +550,9 @@ class _DashboardState extends State<Dashboard> {
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(12)),
                               child: Image.asset(
-                                  'assets/images/crystal_violet_house_icon.png',
-                                  width: 23,
-                                  height: 23,
+                                  'assets/images/e_sumbong_logo.png',
+                                  width: 32,
+                                  height: 32,
                                   fit: BoxFit.contain)),
                           const SizedBox(width: 8),
                           const Text.rich(

@@ -1,0 +1,17 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run Flutter on V2247",
+			"type": "shell",
+			"command": "flutter",
+			"args": [
+				"run",
+				"-d",
+				"10ADB217H400308"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
